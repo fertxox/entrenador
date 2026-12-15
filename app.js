@@ -1,0 +1,221 @@
+import * as E from './engine.js';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LV = {
+  verde_plus: { n: 'Verde+', c: '#0b7a52', t: 'Estás mejor que tu media. Si te apetece, hoy puedes apretar un poco más.' },
+  verde: { n: 'Verde', c: '#23a35f', t: 'Todo en orden: entrena según el plan.' },
+  ambar: { n: 'Ámbar', c: '#e39a12', t: 'Hay señales de fatiga. Mejor una versión con menos carga.' },
+  rojo: { n: 'Rojo', c: '#d8402a', t: 'Varias señales de fatiga a la vez. Hoy toca recuperar.' },
+};
+const TYPE = { Run: 'Carrera', Ride: 'Bici', Swim: 'Natación', WeightTraining: 'Fuerza', Workout: 'Movilidad', Rest: 'Descanso' };
+const QS = [...E.CHECKIN, ['injury', 'Molestias o dolor', ['Ninguna', 'Leve', 'Fuerte', 'Lesión']]];
+const ZONES = [['Z1 suave', '< 155'], ['Z2 aeróbico', '155-163'], ['Tempo', '164-170'], ['Umbral', '171-178'], ['Z5', '> 178']];
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const DIA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('coach.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('coach.' + k, JSON.stringify(v)); } catch { } },
+  del(k) { try { localStorage.removeItem('coach.' + k); } catch { } },
+};
+
+let C = null, T = null, D = null, R = null, V = null, draft = {}, busy = false;
+
+// ---------------------------------------------------------------- carga
+async function load({ sync = true } = {}) {
+  if (busy) return; busy = true;
+  $('refresh').disabled = true; $('refresh').textContent = 'Actualizando…';
+  try {
+    T = E.todayIso();
+    D = await E.loadAll(C, T);
+    if (sync) {
+      const r = await E.syncWeek(C, T, D.events);
+      if (r.uploaded || r.deleted) D.events = (await C.events(E.addDays(T, -3), E.addDays(T, 7))).filter(e => (e.external_id || '').startsWith('coach-'));
+    }
+    R = E.readiness(T, D.wellness);
+    V = E.weekView(T, D, store.get('hevy', []));
+    store.set('lastOk', new Date().toISOString());
+    render();
+  } catch (e) {
+    showError(e);
+  } finally {
+    busy = false; $('refresh').disabled = false; $('refresh').textContent = 'Actualizar';
+  }
+}
+
+function showError(e) {
+  const auth = /40[13]/.test(e.message);
+  $('lvl').textContent = auth ? 'Clave no válida' : 'Sin conexión';
+  $('lvltxt').textContent = auth ? 'Revisa tu Athlete ID y tu API key en Ajustes.' : 'No se pudo hablar con intervals.icu. Comprueba la conexión y pulsa Actualizar.';
+  document.documentElement.style.setProperty('--lvl', '#6b6862');
+  $('main').hidden = !D;
+}
+
+// ---------------------------------------------------------------- estado del día
+function todayInfo() {
+  const st = E.dayState(T, D.events);
+  const session = st.current || st.planned;
+  const cp = E.checkinPoints(R.today), pain = E.hasPain(R.today);
+  const lv = E.levelFor(R.score, cp, pain, session);
+  const done = (V.days.find(d => d.date === T) || {}).done || [];
+  const doneSame = session && done.some(a => a.type === session.type);
+  return { st, session, cp, pain, ...lv, variants: E.variants(T), done, doneSame };
+}
+
+function render() {
+  $('setup').hidden = true; $('main').hidden = false; $('refresh').hidden = false;
+  const I = todayInfo();
+  const d = E.parse(T);
+  document.documentElement.style.setProperty('--lvl', LV[I.level].c);
+  document.querySelector('meta[name=theme-color]').setAttribute('content', LV[I.level].c);
+  $('today').textContent = `${DIA[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]}`.replace(/^./, c => c.toUpperCase());
+  $('score').textContent = (I.total > 0 ? '+' : '') + String(I.total).replace('.', ',');
+  $('lvl').textContent = LV[I.level].n; $('lvltxt').textContent = LV[I.level].t;
+  const chips = R.comps.map(c => ({ label: c.label, value: c.value, ref: c.ref, p: c.points }));
+  chips.push({ label: 'Check-in', value: I.cp == null ? 'Pendiente' : (I.pain ? 'Con molestia' : 'Hecho'), ref: I.cp == null ? 'rellénalo abajo' : 'sensaciones de hoy', p: I.cp });
+  $('chips').innerHTML = chips.map(c => `<div class="chip"><span>${esc(c.label)}</span><b>${esc(c.value)}</b><span>${esc(c.ref)}${c.p != null ? ` · <i>${c.p > 0 ? '+' : ''}${esc(String(c.p).replace('.', ','))}</i>` : ''}</span></div>`).join('');
+  renderSession(I); renderCI(); renderWeek(); renderCharts();
+  $('who').textContent = store.get('aid', '');
+}
+
+function sessHTML(s, label) {
+  if (!s || s.kind === 'rest') return `<p class="kind">${esc(label)}</p><h3>${s ? esc(s.name) : 'Sin sesión'}</h3><p class="sum">${s ? esc(s.summary) : 'Día libre en el plan.'}</p>${s && s.notes ? `<p class="notes">${esc(s.notes)}</p>` : ''}`;
+  const meta = [TYPE[s.type] || s.type, s.mins ? `${s.mins} min` : '', s.km ? `≈${s.km} km` : ''].filter(Boolean).join(' · ');
+  return `<p class="kind">${esc(label)} · ${esc(meta)}</p><h3>${esc(s.name)}</h3><p class="sum">${esc(s.summary)}</p>
+    ${s.notes ? `<p class="notes">${esc(s.notes)}</p>` : ''}
+    ${s.steps ? `<details><summary>Lo que verás en el reloj</summary><pre>${esc(s.steps)}</pre></details>` : ''}`;
+}
+
+function renderSession(I) {
+  const label = I.doneSame ? 'Hoy · hecho ✓' : I.st.changed ? 'Sesión ajustada' : 'Sesión de hoy';
+  $('sess').innerHTML = sessHTML(I.session, label);
+  let h = '';
+  const alt = I.variants[I.level];
+  if (I.st.changed) {
+    h = `<div class="card prop"><p class="lab">Cambio aplicado</p><p>Ya está en tu calendario de intervals.icu y llegará al reloj al sincronizar.</p><button class="link" id="undo">Volver a «${esc(I.st.planned?.name)}»</button></div>`;
+  } else if (!I.doneSame && I.level !== 'verde' && alt && I.session) {
+    h = `<div class="card prop"><p class="lab">Propuesta · ${esc(LV[I.level].n)}</p><h3>${esc(alt.name)}</h3><p class="sum">${esc(alt.summary)}</p>
+      <p>${esc(E.WHY[I.level] || '')}</p>
+      ${alt.notes || alt.steps ? `<details><summary>Detalle de la propuesta</summary>${alt.notes ? `<p class="notes">${esc(alt.notes)}</p>` : ''}${alt.steps ? `<pre>${esc(alt.steps)}</pre>` : ''}</details>` : ''}
+      <div class="btns"><button class="btn pri" id="acc">Aceptar y enviar al reloj</button><button class="btn" id="rej">Mantener el plan</button></div>
+      <div class="msg" id="propmsg" role="status"></div></div>`;
+  }
+  if (I.pain && I.session && I.session.type === 'Run') h += `<p class="warn">Con molestias, mejor cambia la carrera por bici o natación suave. Si dura más de 2-3 días, consulta con un fisio.</p>`;
+  if (I.cp == null && !I.st.changed && !I.doneSame) h += `<p class="warn">Haz el check-in para afinar la propuesta.</p>`;
+  $('prop').innerHTML = h;
+  if (store.get('kept', null) === T && $('rej')) $('prop').querySelector('.prop').outerHTML = `<div class="card prop"><p class="lab">Mantienes el plan</p><p>Hoy entrenas lo previsto.</p><button class="link" id="unkeep">Ver la propuesta otra vez</button></div>`;
+  $('acc')?.addEventListener('click', async () => {
+    const b = $('acc'); b.disabled = true; b.textContent = 'Enviando…';
+    try { const notes = await E.accept(C, T, I.level, alt, D.events); if (notes.length) $('foot').textContent = notes.join(' · '); await load({ sync: false }); }
+    catch (e) { $('propmsg').textContent = 'No se pudo enviar. Comprueba la conexión.'; b.disabled = false; b.textContent = 'Aceptar y enviar al reloj'; }
+  });
+  $('rej')?.addEventListener('click', () => { store.set('kept', T); renderSession(I); });
+  $('unkeep')?.addEventListener('click', () => { store.del('kept'); renderSession(I); });
+  $('undo')?.addEventListener('click', async () => {
+    const b = $('undo'); b.disabled = true; b.textContent = 'Restaurando…';
+    try { await E.revert(C, T, D.events); await load({ sync: false }); } catch (e) { b.disabled = false; b.textContent = 'No se pudo. Reintentar'; }
+  });
+}
+
+function renderCI() {
+  const w = R.today || {};
+  $('qs').innerHTML = QS.map(([k, l, opts]) => `<div class="q"><div class="lbl">${esc(l)}</div><div class="seg" role="group" aria-label="${esc(l)}">${opts.map((o, i) => `<button type="button" data-k="${k}" data-v="${i + 1}" aria-pressed="${(draft[k] ?? w[k]) == i + 1}">${esc(o)}</button>`).join('')}</div></div>`).join('');
+  $('cimsg').textContent = E.checkinPoints(w) != null ? 'Check-in de hoy guardado en intervals.icu. Puedes corregirlo cuando quieras.' : '';
+}
+$('qs').addEventListener('click', e => {
+  const b = e.target.closest('button[data-k]'); if (!b) return;
+  draft[b.dataset.k] = +b.dataset.v;
+  for (const x of $('qs').querySelectorAll(`button[data-k="${b.dataset.k}"]`)) x.setAttribute('aria-pressed', x === b);
+});
+$('ci').addEventListener('submit', async e => {
+  e.preventDefault(); if (!C || !R) return;
+  const vals = Object.fromEntries(QS.map(q => [q[0], draft[q[0]] ?? R.today?.[q[0]]]));
+  if (QS.slice(0, -1).some(q => !vals[q[0]])) { $('cimsg').textContent = 'Responde todas las preguntas.'; return; }
+  vals.injury = vals.injury || 1;
+  $('cisave').disabled = true; $('cimsg').textContent = 'Guardando…';
+  try { await C.putWellness(T, vals); draft = {}; await load({ sync: false }); }
+  catch (err) { $('cimsg').textContent = 'No se pudo guardar. Comprueba la conexión.'; }
+  $('cisave').disabled = false;
+});
+
+function renderWeek() {
+  $('days').innerHTML = V.days.map(d => {
+    const s = d.session, isT = d.date === T;
+    let tag = '';
+    if (d.done.length) tag = `<span class="tag done">Hecho${d.done[0].km ? ` · ${esc(d.done[0].km)} km` : ''}</span>`;
+    else if (d.date < T && s && s.kind !== 'rest') tag = '<span class="tag miss">Sin registrar</span>';
+    if (d.changed) tag += ' <span class="tag chg">Ajustada</span>';
+    return `<div class="day${isT ? ' today' : ''}"><div class="d">${esc(d.dow)} ${esc(d.day)}${isT ? ' · hoy' : ''}</div><div class="t">${esc(s ? s.name : 'Libre')}</div><div class="s">${esc(s ? (TYPE[s.type] || '') + (s.mins ? ' · ' + s.mins + "'" : '') : '')}</div>${tag}</div>`;
+  }).join('');
+  const t = $('days').querySelector('.today'); if (t) $('days').scrollLeft = t.offsetLeft - $('days').offsetLeft - 8;
+  const w = V.week, row = (n, d, p, u) => { const pc = p ? Math.min(100, Math.round(d / p * 100)) : 0; return `<div class="bar"><div class="h"><span>${n}</span><b>${esc(d)} / ${esc(p)} ${u}</b></div><div class="tr"><div class="fi" style="width:${pc}%"></div></div></div>`; };
+  $('wk').innerHTML = row('Carrera esta semana', w.run_km_done, w.run_km_plan, 'km') + row('Horas de entrenamiento', w.hours_done, w.hours_plan, 'h') + row('Sesiones de fuerza', w.strength_done, w.strength_plan, '');
+}
+
+function line(svg, series, bars) {
+  const W = svg.clientWidth || 320, H = 120, pad = 24;
+  const all = series.flatMap(s => s.v.filter(x => x != null)); if (!all.length) { svg.innerHTML = ''; return; }
+  let lo = Math.min(...all), hi = Math.max(...all); if (hi - lo < 4) { lo -= 2; hi += 2; }
+  const n = series[0].v.length, x = i => pad + i * (W - pad - 6) / (n - 1), y = v => 8 + (hi - v) * (H - 30) / (hi - lo);
+  let g = `<text x="0" y="${y(hi) + 4}" font-size="12" fill="currentColor" opacity=".6">${Math.round(hi)}</text><text x="0" y="${y(lo) + 4}" font-size="12" fill="currentColor" opacity=".6">${Math.round(lo)}</text>`;
+  if (bars) { const bw = (W - pad - 6) / n * .7; series[0].v.forEach((v, i) => { if (v != null) g += `<rect x="${x(i) - bw / 2}" y="${y(v)}" width="${bw}" height="${Math.max(0, H - 22 - y(v))}" rx="2" fill="${series[0].c}"/>`; }); }
+  else series.forEach(s => {
+    let d = ''; s.v.forEach((v, i) => { if (v != null) d += (d ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1); });
+    g += `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    const li = s.v.map((v, i) => [v, i]).filter(a => a[0] != null).pop(); if (li) g += `<circle cx="${x(li[1])}" cy="${y(li[0])}" r="4" fill="${s.c}"/>`;
+  });
+  const t0 = V.trend[0].d;
+  g += `<text x="${pad}" y="${H - 4}" font-size="12" fill="currentColor" opacity=".6">${esc(t0.slice(8))}/${esc(t0.slice(5, 7))}</text><text x="${W - 6}" y="${H - 4}" font-size="12" text-anchor="end" fill="currentColor" opacity=".6">hoy</text>`;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = g;
+}
+function renderCharts() {
+  if (!V) return;
+  const tr = V.trend, last = k => tr.map(t => t[k]).filter(x => x != null).pop(), m = R.metrics;
+  $('c1t').textContent = m.rhr_base ? `Media 30 días: ${Math.round(m.rhr_base)} ppm · hoy: ${last('rhr') ?? '—'} ppm` : `Último: ${last('rhr') ?? '—'} ppm`;
+  $('c2t').textContent = `Última noche: ${last('sleep') != null ? last('sleep').toFixed(1).replace('.', ',') : '—'} h`;
+  $('c3t').textContent = `Fitness ${Math.round(last('ctl') ?? 0)} (línea oscura) · fatiga ${Math.round(last('atl') ?? 0)} (naranja)`;
+  line($('c1'), [{ v: tr.map(t => t.rhr), c: '#d8402a' }]);
+  line($('c2'), [{ v: tr.map(t => t.sleep), c: '#23a35f' }], true);
+  line($('c3'), [{ v: tr.map(t => t.ctl), c: 'currentColor' }, { v: tr.map(t => t.atl), c: '#e39a12' }]);
+  $('zones').innerHTML = '<tr><th>Zona</th><th>Pulso</th></tr>' + ZONES.map(z => `<tr><td>${esc(z[0])}</td><td>${esc(z[1])} ppm</td></tr>`).join('');
+}
+const chartRO = new ResizeObserver(() => renderCharts()); chartRO.observe($('c1'));
+
+// ---------------------------------------------------------------- Hevy
+$('hevy').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const dates = E.hevyDates(await f.text());
+  store.set('hevy', dates);
+  $('hevymsg').textContent = dates.length ? `${dates.length} sesiones importadas (última: ${dates[dates.length - 1]}).` : 'No he encontrado sesiones en ese archivo.';
+  if (D) { V = E.weekView(T, D, dates); renderWeek(); }
+});
+
+// ---------------------------------------------------------------- conexión
+function start() {
+  const aid = store.get('aid', ''), key = store.get('key', '');
+  if (!aid || !key) {
+    $('setup').hidden = false; $('main').hidden = true; $('refresh').hidden = true;
+    $('lvl').textContent = 'Bienvenido'; $('lvltxt').textContent = 'Conecta tu cuenta de intervals.icu para empezar.';
+    return;
+  }
+  C = E.client({ athleteId: aid, apiKey: key });
+  load();
+}
+$('setupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const aid = $('aid').value.trim(), key = $('key').value.trim();
+  if (!/^i?\d+$/.test(aid) || !key) { $('setupMsg').textContent = 'Revisa el Athlete ID (tipo i123456) y la API key.'; return; }
+  $('setupMsg').textContent = 'Comprobando…';
+  try { await E.client({ athleteId: aid, apiKey: key }).athlete(); }
+  catch (err) { $('setupMsg').textContent = /40[13]/.test(err.message) ? 'intervals.icu no acepta esos datos.' : 'No se pudo conectar. Revisa la conexión.'; return; }
+  store.set('aid', aid); store.set('key', key); $('key').value = '';
+  start();
+});
+$('logout').addEventListener('click', () => { store.del('key'); store.del('aid'); D = null; start(); });
+$('refresh').addEventListener('click', () => load());
+document.addEventListener('visibilitychange', () => {
+  // al volver a la app tras un rato, refresca
+  if (document.visibilityState === 'visible' && C && Date.now() - Date.parse(store.get('lastOk', 0)) > 15 * 60 * 1000) load();
+});
+start();

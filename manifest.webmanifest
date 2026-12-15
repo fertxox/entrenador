@@ -1,0 +1,15 @@
+{
+  "name": "Entrenador",
+  "short_name": "Entrenador",
+  "description": "Semáforo diario de forma y sesión adaptada con datos de Garmin vía intervals.icu.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f2ee",
+  "theme_color": "#23a35f",
+  "lang": "es",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
