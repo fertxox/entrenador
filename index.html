@@ -8,20 +8,24 @@
 <meta name="theme-color" content="#23a35f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Entrenador">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#121211);--card:light-dark(#fff,#1c1c1a);--ink:light-dark(#161616,#f1efe9);--mute:light-dark(#5d5a55,#a9a59d);--line:light-dark(#dedad3,#2e2d2a);
 --vp:#0b7a52;--v:#23a35f;--a:#e39a12;--r:#d8402a;--lvl:#6b6862;--on:#fff}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
 h2{font-size:26px;margin:0 0 12px}
 button,input{font:inherit}button{cursor:pointer}
 button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
 header.hero{background:var(--lvl);color:var(--on);padding:calc(14px + env(safe-area-inset-top)) 0 22px;transition:background .3s}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
 .refresh{background:rgba(0,0,0,.18);color:var(--on);border:0;border-radius:10px;min-height:44px;padding:0 14px;font-weight:600}
