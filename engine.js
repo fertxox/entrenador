@@ -1,6 +1,7 @@
 // Motor del entrenador: habla con intervals.icu, calcula el semáforo y gestiona el calendario.
 // Funciona igual en el navegador y en Node (para pruebas).
 import { S, CAL, VARIANTS, WHY } from './plan.js';
+import { sessionFor, fromNote, toNote, isReviewEvent } from './review.js';
 
 export { S, CAL, WHY };
 export const THRESH = { verde_plus: 1.5, verde: -1, ambar: -2.5 };
@@ -38,13 +39,17 @@ export function client({ athleteId, apiKey, base = 'https://intervals.icu/api/v1
   };
 }
 
+export const isDayEvent = e => /^coach-\d{4}-\d{2}-\d{2}$/.test(e.external_id || '');
+
 export async function loadAll(c, today) {
-  const [wellness, activities, events] = await Promise.all([
+  const [wellness, activities, evs] = await Promise.all([
     c.wellness(addDays(today, -45), today),
     c.activities(addDays(today, -10), addDays(today, 1)),
-    c.events(addDays(today, -3), addDays(today, 7)),
+    c.events(addDays(today, -21), addDays(today, 14)),
   ]);
-  return { wellness, activities, events: events.filter(e => (e.external_id || '').startsWith('coach-')) };
+  const reviews = evs.filter(isReviewEvent).map(ev => ({ ev, r: fromNote(ev) })).filter(x => x.r);
+  setReviews(reviews.map(x => x.r));
+  return { wellness, activities, events: evs.filter(isDayEvent), reviews };
 }
 
 // ---------- semáforo ----------
@@ -115,7 +120,15 @@ export function levelFor(score, cp, pain, session) {
 }
 
 // ---------- plan y calendario ----------
-export const planned = d => (CAL[d] ? S[CAL[d]] : null);
+// Las revisiones semanales aceptadas mandan sobre el plan fijo (la más reciente gana).
+let OVR = {};
+export function setReviews(list) {
+  OVR = {};
+  for (const r of [...list].filter(r => r.status === 'accepted').sort((a, b) => a.week_start < b.week_start ? -1 : 1))
+    for (const it of r.days) { const s = sessionFor(it); if (s) OVR[it.date] = s; }
+}
+export const basePlanned = d => (CAL[d] ? S[CAL[d]] : null);
+export const planned = d => OVR[d] || basePlanned(d);
 export function variants(d) {
   const p = planned(d);
   if (!p) return {};
@@ -126,12 +139,13 @@ export function variants(d) {
   if (p.kind === 'easy' && tom && tom.kind === 'quality') delete out.verde_plus;
   return out;
 }
-const byName = name => Object.values(S).find(s => s.name === name) || null;
+const byName = name => Object.values(OVR).find(s => s.name === name) || Object.values(S).find(s => s.name === name) || null;
 
 // Qué sesión hay realmente en el calendario para un día y si es un cambio
 export function dayState(d, events) {
   const p = planned(d), ev = events.find(e => e.external_id === `coach-${d}`) || null;
   if (!ev) return { planned: p, current: p && p.kind !== 'rest' ? null : p, ev: null, changed: false, missing: !!(p && p.kind !== 'rest') };
+  if (p && ev.name === p.name) return { planned: p, current: p, ev, changed: false };
   const cur = byName(ev.name);
   if (p && cur && cur.id === p.id) return { planned: p, current: p, ev, changed: false };
   const known = cur && (Object.values(variants(d)).some(v => v.id === cur.id) || cur.kind === 'quality');
@@ -189,6 +203,43 @@ export async function revert(c, d, events) {
     }
   }
   if (ops.length) await c.upsert(ops);
+}
+
+// ---------- revisión semanal ----------
+// Aceptar: la revisión pasa a ser el plan de esa semana y se sube al calendario (desde hoy).
+export async function acceptReview(c, today, r, events, reviews) {
+  const nr = { ...r, status: 'accepted', decided: today };
+  await c.upsert([toNote(nr)]);
+  setReviews([...reviews.map(x => x.r).filter(x => x.week_start !== r.week_start), nr]);
+  const up = [], del = [];
+  for (const it of r.days) {
+    if (it.date < today) continue;
+    const s = sessionFor(it), ev = events.find(e => e.external_id === `coach-${it.date}`);
+    if (!s || s.kind === 'rest') { if (ev) del.push(ev.id); } else up.push(toEvent(s, it.date));
+  }
+  if (up.length) await c.upsert(up);
+  for (const id of del) await c.remove(id);
+  return nr;
+}
+export async function rejectReview(c, today, r) {
+  const nr = { ...r, status: 'rejected', decided: today };
+  await c.upsert([toNote(nr)]);
+  return nr;
+}
+// Deshacer: vuelve a "pendiente" y los días recuperan el plan anterior
+export async function undoReview(c, today, r, events, reviews) {
+  const nr = { ...r, status: 'pending' }; delete nr.decided;
+  await c.upsert([toNote(nr)]);
+  setReviews([...reviews.map(x => x.r).filter(x => x.week_start !== r.week_start), nr]);
+  const up = [], del = [];
+  for (const it of r.days) {
+    if (it.date < today) continue;
+    const s = planned(it.date), ev = events.find(e => e.external_id === `coach-${it.date}`);
+    if (!s || s.kind === 'rest') { if (ev) del.push(ev.id); } else up.push(toEvent(s, it.date));
+  }
+  if (up.length) await c.upsert(up);
+  for (const id of del) await c.remove(id);
+  return nr;
 }
 
 // ---------- semana y tendencias ----------

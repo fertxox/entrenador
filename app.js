@@ -1,4 +1,5 @@
 import * as E from './engine.js';
+import * as RV from './review.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,7 +32,7 @@ async function load({ sync = true } = {}) {
     D = await E.loadAll(C, T);
     if (sync) {
       const r = await E.syncWeek(C, T, D.events);
-      if (r.uploaded || r.deleted) D.events = (await C.events(E.addDays(T, -3), E.addDays(T, 7))).filter(e => (e.external_id || '').startsWith('coach-'));
+      if (r.uploaded || r.deleted) D.events = (await C.events(E.addDays(T, -21), E.addDays(T, 14))).filter(E.isDayEvent);
     }
     R = E.readiness(T, D.wellness);
     V = E.weekView(T, D, store.get('hevy', []));
@@ -76,8 +77,51 @@ function render() {
   const chips = R.comps.map(c => ({ label: c.label, value: c.value, ref: c.ref, p: c.points }));
   chips.push({ label: 'Check-in', value: I.cp == null ? 'Pendiente' : (I.pain ? 'Con molestia' : 'Hecho'), ref: I.cp == null ? 'rellénalo abajo' : 'sensaciones de hoy', p: I.cp });
   $('chips').innerHTML = chips.map(c => `<div class="chip"><span>${esc(c.label)}</span><b>${esc(c.value)}</b><span>${esc(c.ref)}${c.p != null ? ` · <i>${c.p > 0 ? '+' : ''}${esc(String(c.p).replace('.', ','))}</i>` : ''}</span></div>`).join('');
-  renderSession(I); renderCI(); renderWeek(); renderCharts();
+  renderReview(); renderSession(I); renderCI(); renderWeek(); renderCharts();
   $('who').textContent = store.get('aid', '');
+}
+
+// ---------------------------------------------------------------- revisión semanal (la prepara Claude cada domingo)
+const paras = t => String(t || '').split(/\n\s*\n|\n/).filter(s => s.trim()).map(s => `<p>${esc(s)}</p>`).join('');
+function dayLabel(d) { const x = E.parse(d); return `${E.DOW[x.getDay()]} ${x.getDate()}`; }
+
+function renderReview() {
+  const box = $('review');
+  // la revisión más reciente cuya semana aún no ha terminado
+  const x = (D.reviews || []).filter(v => E.addDays(v.r.week_start, 6) >= T).sort((a, b) => a.r.week_start < b.r.week_start ? 1 : -1)[0];
+  if (!x) { box.innerHTML = ''; return; }
+  const r = x.r, range = `${dayLabel(r.week_start)} – ${dayLabel(E.addDays(r.week_start, 6))}`;
+  const list = (withPrev) => `<ol>${r.days.map(it => {
+    const s = RV.sessionFor(it), prev = withPrev ? E.planned(it.date) : null, changed = withPrev && (!prev || !s || prev.name !== s.name);
+    return `<li class="${changed ? 'new' : ''}"><b>${esc(dayLabel(it.date))}</b>${esc(s ? s.name : '¿?')}${changed ? '<span class="new-tag">cambia</span>' : ''}
+      ${changed ? `<span class="was">antes: ${esc(prev ? prev.name : 'nada')}</span>` : ''}${it.why ? `<span class="why">${esc(it.why)}</span>` : ''}</li>`;
+  }).join('')}</ol>`;
+
+  if (r.status === 'pending') {
+    const v = RV.validateReview(r), nchg = r.days.filter(it => { const s = RV.sessionFor(it), p = E.planned(it.date); return !p || !s || p.name !== s.name; }).length;
+    box.innerHTML = `<section><div class="card rev"><p class="lab">Revisión semanal · ${esc(range)}</p><h3>${esc(r.title)}</h3>
+      <div class="txt">${paras(r.summary)}</div>
+      <p class="kind">${nchg ? `${nchg} ${nchg === 1 ? 'día cambia' : 'días cambian'} respecto a tu plan` : 'Mantiene tu plan tal cual'}</p>
+      ${list(true)}
+      ${v.errors.length ? `<p class="err">La propuesta tiene errores y no se puede aplicar: ${esc(v.errors.join(' · '))}</p>` : ''}
+      ${v.warnings.length ? `<p class="warn">${esc(v.warnings.join(' · '))}</p>` : ''}
+      <div class="btns">${v.errors.length ? '' : '<button class="btn pri" id="revok">Aceptar la semana</button>'}<button class="btn" id="revno">Mantener mi plan</button></div>
+      <div class="msg" id="revmsg" role="status"></div></div></section>`;
+    $('revok')?.addEventListener('click', () => revAct('revok', 'Enviando…', () => E.acceptReview(C, T, r, D.events, D.reviews)));
+    $('revno').addEventListener('click', () => revAct('revno', 'Guardando…', () => E.rejectReview(C, T, r)));
+    return;
+  }
+  const ok = r.status === 'accepted';
+  box.innerHTML = `<section><details class="card rev"><summary>${ok ? 'Revisión semanal aceptada' : 'Revisión semanal descartada'} · ${esc(range)}</summary>
+    <h3>${esc(r.title)}</h3><div class="txt">${paras(r.summary)}</div>${list(false)}
+    <div class="btns"><button class="btn" id="revre">${ok ? 'Deshacer: volver al plan anterior' : 'Verla otra vez como propuesta'}</button></div>
+    <div class="msg" id="revmsg" role="status"></div></details></section>`;
+  $('revre').addEventListener('click', () => revAct('revre', 'Restaurando…', () => E.undoReview(C, T, r, D.events, D.reviews)));
+}
+async function revAct(id, busyTxt, fn) {
+  const b = $(id), txt = b.textContent; b.disabled = true; b.textContent = busyTxt;
+  try { await fn(); await load({ sync: false }); }
+  catch (e) { $('revmsg').textContent = 'No se pudo guardar. Comprueba la conexión.'; b.disabled = false; b.textContent = txt; }
 }
 
 function sessHTML(s, label) {
@@ -194,7 +238,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-15c';
+const APP_VERSION = '2026-12-15d';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {
@@ -211,7 +255,10 @@ checkUpdate();
 const VAPID = 'BFHPRI-usV65NQ13QPsAJ8At_wvCn92E6hfsWZ3g1KEO5b8RBVB26cjtfoj4qfCR5m5HcvkQg23X_4A2_smTnSc';
 const b64uBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
 const swReg = 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').catch(() => null) : Promise.resolve(null);
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'checkin') { if (C) load(); goCheckin(); } });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  if (e.data === 'checkin') { if (C) load(); goCheckin(); }
+  if (e.data === 'top') { if (C) load(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+});
 
 function goCheckin() { $('ci').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 $('pushgo').addEventListener('click', () => { $('ajustes').open = true; $('push').scrollIntoView({ behavior: 'smooth', block: 'center' }); });

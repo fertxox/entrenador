@@ -16,7 +16,7 @@ self.addEventListener('push', e => {
     body: d.body || '¿Qué tal has dormido? Rellena el estado de hoy.',
     icon: 'icon-192.png',
     badge: 'icon-192.png',
-    tag: 'checkin',
+    tag: d.tag || 'checkin',
     data: { url: d.url || './#ci' },
   }));
 });
@@ -27,7 +27,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const w of wins) {
-      if (w.url.startsWith(self.registration.scope)) { w.postMessage('checkin'); return w.focus(); }
+      if (w.url.startsWith(self.registration.scope)) { w.postMessage(url.endsWith('#ci') ? 'checkin' : 'top'); return w.focus(); }
     }
     return self.clients.openWindow(url);
   })());

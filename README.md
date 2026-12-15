@@ -7,3 +7,9 @@ Todo se ejecuta en el navegador. El Athlete ID y la API key de intervals.icu se 
 - `plan.js`: biblioteca de sesiones, calendario del bloque y variantes por color.
 - `engine.js`: cliente de intervals.icu, semáforo y gestión del calendario.
 - `app.js` / `index.html`: interfaz.
+
+## Revisión semanal
+
+Cada domingo una tarea programada de Claude ejecuta `coach/datos.mjs`, decide la semana siguiente según `coach/INSTRUCCIONES.md` y publica una propuesta con `coach/publicar.mjs` como nota en intervals.icu. La app la muestra arriba: al aceptarla pasa a ser el plan de esa semana (`review.js` valida formato y límites de carga, en la app y al publicar).
+
+Al publicar una versión nueva, sube a la vez `APP_VERSION` en `app.js` y `version.txt`: la app se recarga sola al detectarla.

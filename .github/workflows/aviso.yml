@@ -1,11 +1,14 @@
 name: Aviso diario
 
-# Manda cada mañana (~6:50-7:05 en Madrid) una notificación al iPhone para rellenar el check-in.
-# Hay dos horas en UTC para cubrir horario de invierno (UTC+1) y de verano (UTC+2); solo envía la que toca.
+# Manda cada mañana (~6:50-7:05 en Madrid) una notificación al iPhone para rellenar el check-in,
+# y los domingos a las ~20:00 otra para la revisión semanal (que Claude prepara a las 18:30).
+# Cada aviso tiene dos horas en UTC (invierno UTC+1 / verano UTC+2); solo se envía la que toca.
 on:
   schedule:
     - cron: '45 5 * * *'
     - cron: '45 4 * * *'
+    - cron: '0 19 * * 0'
+    - cron: '0 18 * * 0'
   workflow_dispatch:
     inputs:
       body:
@@ -26,13 +29,15 @@ jobs:
           SCHED: ${{ github.event.schedule }}
         run: |
           off=$(TZ=Europe/Madrid date +%z)
-          go=0
-          if [ -z "$SCHED" ]; then go=1
-          elif [ "$off" = "+0100" ] && [ "$SCHED" = "45 5 * * *" ]; then go=1
-          elif [ "$off" = "+0200" ] && [ "$SCHED" = "45 4 * * *" ]; then go=1
-          fi
-          echo "Madrid $off, cron '$SCHED' -> go=$go"
+          go=0; kind=checkin
+          case "$off|$SCHED" in
+            "+0100|45 5 * * *"|"+0200|45 4 * * *") go=1 ;;
+            "+0100|0 19 * * 0"|"+0200|0 18 * * 0") go=1; kind=revision ;;
+          esac
+          if [ -z "$SCHED" ]; then go=1; kind=manual; fi
+          echo "Madrid $off, cron '$SCHED' -> go=$go ($kind)"
           echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
 
       - name: Instalar web-push
         if: steps.when.outputs.go == '1'
@@ -44,14 +49,15 @@ jobs:
           SUB: ${{ secrets.PUSH_SUB }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
           VAPID_PUBLIC: BFHPRI-usV65NQ13QPsAJ8At_wvCn92E6hfsWZ3g1KEO5b8RBVB26cjtfoj4qfCR5m5HcvkQg23X_4A2_smTnSc
-          BODY: ${{ inputs.body || '¿Qué tal has dormido? Rellena el estado de hoy.' }}
+          BODY: ${{ inputs.body || (steps.when.outputs.kind == 'revision' && 'Tu revisión semanal está lista: mira la propuesta para la semana que viene.') || '¿Qué tal has dormido? Rellena el estado de hoy.' }}
+          URL: ${{ steps.when.outputs.kind == 'revision' && './' || './#ci' }}
         run: |
           node -e '
             const wp = require("web-push");
             if (!process.env.SUB) { console.log("::error::Falta el secreto PUSH_SUB (activa el aviso en la app y guarda el código)."); process.exit(1); }
             const sub = JSON.parse(process.env.SUB);
             wp.setVapidDetails("https://fertxox.github.io/entrenador/", process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
-            wp.sendNotification(sub, JSON.stringify({ title: "Entrenador", body: process.env.BODY, url: "./#ci" }), { TTL: 4 * 3600, urgency: "high" })
+            wp.sendNotification(sub, JSON.stringify({ title: "Entrenador", body: process.env.BODY, url: process.env.URL, tag: process.env.URL === "./" ? "revision" : "checkin" }), { TTL: 4 * 3600, urgency: "high" })
               .then(r => console.log("Enviado:", r.statusCode))
               .catch(e => {
                 console.log("Error", e.statusCode, e.body);

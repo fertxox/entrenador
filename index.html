@@ -86,6 +86,13 @@ pre{background:var(--bg);border-radius:8px;padding:10px;overflow-x:auto;font-siz
 table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
 .warn{background:var(--a);color:#111;border-radius:10px;padding:10px 12px;margin-top:12px;font-weight:500}
 .err{background:var(--r);color:#fff;border-radius:10px;padding:10px 12px;margin-top:12px}
+#review:empty{display:none}#review{padding-top:22px}
+.rev{border:3px solid var(--ink)}.rev .lab{font-weight:600;margin:0;color:var(--mute)}.rev h3{font-size:26px;margin:4px 0 8px}
+.rev .txt p{margin:0 0 10px}.rev ol{list-style:none;padding:0;margin:12px 0 0;border-top:1px solid var(--line)}
+.rev li{padding:9px 0;border-bottom:1px solid var(--line)}.rev li b{display:inline-block;min-width:58px}
+.rev li .was{display:block;color:var(--mute);font-size:14px}.rev li .why{display:block;font-size:14px;margin-top:2px}
+.rev li.new{background:linear-gradient(90deg,var(--bg),transparent)}.rev .new-tag{font-size:12px;font-weight:600;background:var(--a);color:#111;border-radius:6px;padding:1px 6px;margin-left:6px}
+details.rev{border-top:3px solid var(--ink)}
 label.f{display:block;font-weight:600;margin-top:12px}
 label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
 .foot{color:var(--mute);font-size:14px;padding:24px 0 calc(40px + env(safe-area-inset-bottom))}
@@ -119,6 +126,7 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
   </section>
 
   <div id="main" hidden>
+    <div id="review"></div>
     <section>
       <div class="card sess" id="sess"></div>
       <div id="prop"></div>
