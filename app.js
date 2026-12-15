@@ -193,6 +193,20 @@ $('hevy').addEventListener('change', async e => {
 });
 
 // ---------------------------------------------------------------- conexión
+// ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
+const APP_VERSION = '2026-12-15c';
+$('ver').textContent = 'Versión ' + APP_VERSION;
+async function checkUpdate() {
+  try {
+    const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (v && v !== APP_VERSION && sessionStorage.getItem('coach.reloadedFor') !== v) {
+      sessionStorage.setItem('coach.reloadedFor', v);
+      location.reload();
+    }
+  } catch { }
+}
+checkUpdate();
+
 // ---------------------------------------------------------------- aviso diario (web push)
 const VAPID = 'BFHPRI-usV65NQ13QPsAJ8At_wvCn92E6hfsWZ3g1KEO5b8RBVB26cjtfoj4qfCR5m5HcvkQg23X_4A2_smTnSc';
 const b64uBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
@@ -200,10 +214,13 @@ const swReg = 'serviceWorker' in navigator ? navigator.serviceWorker.register('s
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'checkin') { if (C) load(); goCheckin(); } });
 
 function goCheckin() { $('ci').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+$('pushgo').addEventListener('click', () => { $('ajustes').open = true; $('push').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
 
 async function renderPush() {
   const box = $('push');
   const reg = await swReg;
+  const sub0 = reg && 'PushManager' in window ? await reg.pushManager.getSubscription().catch(() => null) : null;
+  $('pushhint').hidden = !!sub0 && store.get('pushDone', '') === sub0.endpoint;
   if (!reg || !('PushManager' in window) || !('Notification' in window)) {
     box.innerHTML = `<p class="lab">Aviso diario</p><p>Para recibir cada mañana un aviso que te recuerde el check-in, abre Entrenador desde su icono en la pantalla de inicio (iPhone con iOS 16.4 o superior).</p>`;
     return;
@@ -271,6 +288,7 @@ $('logout').addEventListener('click', () => { store.del('key'); store.del('aid')
 $('refresh').addEventListener('click', () => load());
 document.addEventListener('visibilitychange', () => {
   // al volver a la app tras un rato, refresca
+  if (document.visibilityState === 'visible') checkUpdate();
   if (document.visibilityState === 'visible' && C && Date.now() - Date.parse(store.get('lastOk', 0)) > 15 * 60 * 1000) load();
 });
 start();

@@ -64,7 +64,8 @@ pre{background:var(--bg);border-radius:8px;padding:10px;overflow-x:auto;font-siz
 .seg button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:500;font-size:14px;padding:4px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 .msg{margin-top:10px;font-weight:600}
-.push{margin-top:12px}.push:empty{display:none}.push p{margin:0 0 8px}.push .lab{font-weight:600}
+.push{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.push:empty{display:none}
+.pushhint{margin:10px 0 0;color:var(--mute)}.pushhint .link{padding:0;min-height:0;color:var(--ink)}.ver{color:var(--mute);font-size:13px;margin:14px 0 0}.push p{margin:0 0 8px}.push .lab{font-weight:600}
 .push textarea{display:block;width:100%;margin-top:6px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:13px/1.4 ui-monospace,monospace;resize:none}
 .days{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
 .day{flex:none;scroll-snap-align:start;width:120px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
@@ -130,7 +131,7 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
         <div class="btns"><button class="btn pri" type="submit" id="cisave">Guardar check-in</button></div>
         <div class="msg" id="cimsg" role="status"></div>
       </form>
-      <div class="card push" id="push"></div>
+      <p class="pushhint" id="pushhint" hidden>¿Quieres un aviso cada mañana para no olvidarte? <button class="link" id="pushgo" type="button">Actívalo en Ajustes</button></p>
     </section>
 
     <section>
@@ -170,9 +171,11 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
       </details>
     </section>
     <section>
-      <details class="card"><summary>Ajustes</summary>
+      <details class="card" id="ajustes"><summary>Ajustes</summary>
         <p>Conectado a intervals.icu como <b id="who"></b>.</p>
         <button class="btn" id="logout" type="button">Cambiar o borrar la clave</button>
+        <div class="push" id="push"></div>
+        <p class="ver" id="ver"></p>
       </details>
     </section>
     <p class="foot" id="foot">Los datos vienen de Garmin a través de intervals.icu. Lo que aceptes se escribe en tu calendario al momento y llega al reloj en su siguiente sincronización.</p>
