@@ -1,5 +1,13 @@
 // Utilidades comunes de los scripts de la revisión semanal (Node 18+).
+import { spawnSync } from 'node:child_process';
 import * as E from '../engine.js';
+
+// En la nube de Claude la salida a internet va por un proxy (HTTPS_PROXY) que fetch de Node
+// solo usa con NODE_USE_ENV_PROXY=1 desde el arranque: si falta, se relanza el script con ella.
+if ((process.env.HTTPS_PROXY || process.env.https_proxy) && !process.env.NODE_USE_ENV_PROXY) {
+  const r = spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } });
+  process.exit(r.status ?? 1);
+}
 
 export function connect() {
   const athleteId = process.env.INTERVALS_ATHLETE_ID, apiKey = process.env.INTERVALS_API_KEY;
