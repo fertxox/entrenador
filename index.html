@@ -24,7 +24,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-
 h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif;font-weight:700;line-height:1.05;margin:0}
 h2{font-size:26px;margin:0 0 12px}
 button,input{font:inherit}button{cursor:pointer}
-button:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:focus-visible,summary:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .wrap{max-width:760px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))}
 header.hero{background:var(--lvl);color:var(--on);padding:calc(14px + env(safe-area-inset-top)) 0 22px;transition:background .3s}
 .top{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px}
@@ -86,6 +86,12 @@ pre{background:var(--bg);border-radius:8px;padding:10px;overflow-x:auto;font-siz
 table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
 .warn{background:var(--a);color:#111;border-radius:10px;padding:10px 12px;margin-top:12px;font-weight:500}
 .err{background:var(--r);color:#fff;border-radius:10px;padding:10px 12px;margin-top:12px}
+#fz:empty{display:none}.fz{margin-top:14px;border:3px solid var(--ink)}.fz .lab{font-weight:600;margin:0;color:var(--mute)}.fz h3{font-size:26px;margin:4px 0 6px}.fz p{margin:6px 0 0}
+.fz ul{list-style:none;padding:0;margin:8px 0}.fz li{padding:4px 0;border-bottom:1px solid var(--line)}.fz li b{margin-right:6px}
+.ex{padding:12px 0;border-bottom:1px solid var(--line)}.ex b{display:block;font-size:17px}.ex .pl,.ex .last{display:block;font-size:14px;color:var(--mute)}.ex .last{color:var(--ink);font-weight:500}
+.exi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}.exi label{font-size:13px;font-weight:600;color:var(--mute)}
+.exi input{display:block;width:100%;margin-top:3px;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:17px}
+.seg.s3{grid-template-columns:repeat(3,minmax(0,1fr))}.seg.s5{grid-template-columns:repeat(5,minmax(0,1fr))}
 #review:empty{display:none}#review{padding-top:22px}
 .rev{border:3px solid var(--ink)}.rev .lab{font-weight:600;margin:0;color:var(--mute)}.rev h3{font-size:26px;margin:4px 0 8px}
 .rev .txt p{margin:0 0 10px}.rev ol{list-style:none;padding:0;margin:12px 0 0;border-top:1px solid var(--line)}
@@ -94,6 +100,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;p
 .rev li.new{background:linear-gradient(90deg,var(--bg),transparent)}.rev .new-tag{font-size:12px;font-weight:600;background:var(--a);color:#111;border-radius:6px;padding:1px 6px;margin-left:6px}
 details.rev{border-top:3px solid var(--ink)}
 label.f{display:block;font-weight:600;margin-top:12px}
+label.f textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;resize:vertical}
 label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
 .foot{color:var(--mute);font-size:14px;padding:24px 0 calc(40px + env(safe-area-inset-bottom))}
 [hidden]{display:none!important}
@@ -130,6 +137,7 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
     <section>
       <div class="card sess" id="sess"></div>
       <div id="prop"></div>
+      <div id="fz"></div>
     </section>
 
     <section>
@@ -159,8 +167,8 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
     </section>
 
     <section>
-      <details class="card"><summary>Fuerza: importar de Hevy</summary>
-        <p>En Hevy: <b>Ajustes → Exportar datos</b>. Elige aquí el CSV y las sesiones de fuerza contarán como hechas.</p>
+      <details class="card"><summary>Fuerza antigua: importar de Hevy</summary>
+        <p>En Hevy: <b>Ajustes → Exportar datos</b>. Elige aquí el CSV y esas sesiones contarán como hechas. Las nuevas, mejor con «Registrar fuerza».</p>
         <input type="file" id="hevy" accept=".csv,text/csv">
         <p class="msg" id="hevymsg" role="status"></p>
       </details>

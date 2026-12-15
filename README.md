@@ -13,3 +13,7 @@ Todo se ejecuta en el navegador. El Athlete ID y la API key de intervals.icu se 
 Cada domingo una tarea programada de Claude ejecuta `coach/datos.mjs`, decide la semana siguiente según `coach/INSTRUCCIONES.md` y publica una propuesta con `coach/publicar.mjs` como nota en intervals.icu. La app la muestra arriba: al aceptarla pasa a ser el plan de esa semana (`review.js` valida formato y límites de carga, en la app y al publicar).
 
 Al publicar una versión nueva, sube a la vez `APP_VERSION` en `app.js` y `version.txt`: la app se recarga sola al detectarla.
+
+## Registro de fuerza
+
+La tarjeta «Registrar fuerza» (`fuerza.js`) lee los ejercicios de las notas de la sesión (líneas `1. Nombre: 3×8 …`) y guarda kilos, series y RPE como actividad manual `WeightTraining` en intervals.icu, con una carga estimada a partir del RPE y los minutos. La revisión semanal la recibe en `fuerza_registrada` y `progresion_fuerza`.

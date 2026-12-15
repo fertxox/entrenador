@@ -1,5 +1,6 @@
 import * as E from './engine.js';
 import * as RV from './review.js';
+import * as F from './fuerza.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -77,7 +78,7 @@ function render() {
   const chips = R.comps.map(c => ({ label: c.label, value: c.value, ref: c.ref, p: c.points }));
   chips.push({ label: 'Check-in', value: I.cp == null ? 'Pendiente' : (I.pain ? 'Con molestia' : 'Hecho'), ref: I.cp == null ? 'rellénalo abajo' : 'sensaciones de hoy', p: I.cp });
   $('chips').innerHTML = chips.map(c => `<div class="chip"><span>${esc(c.label)}</span><b>${esc(c.value)}</b><span>${esc(c.ref)}${c.p != null ? ` · <i>${c.p > 0 ? '+' : ''}${esc(String(c.p).replace('.', ','))}</i>` : ''}</span></div>`).join('');
-  renderReview(); renderSession(I); renderCI(); renderWeek(); renderCharts();
+  renderReview(); renderSession(I); renderFz(); renderCI(); renderWeek(); renderCharts();
   $('who').textContent = store.get('aid', '');
 }
 
@@ -163,6 +164,93 @@ function renderSession(I) {
   });
 }
 
+// ---------------------------------------------------------------- registro de fuerza
+// Se guarda en intervals.icu como actividad (cuenta en la carga) y la revisión semanal lo lee.
+let fzDay = null;
+const fzDraft = () => store.get('fzDraft', null);
+const isStr = s => !!(s && s.type === 'WeightTraining');
+const fzDays = () => [0, 1, 2].map(k => E.addDays(T, -k));
+const logOf = d => (D.logs || []).find(l => l.date === d) || null;
+// Ejercicios del día: las variantes (suave, +1 serie) usan los de la sesión prevista o la más cercana
+function fzSession(d) {
+  const st = E.dayState(d, D.events), c = [st.current, st.planned];
+  for (let k = 1; k <= 3; k++) c.push(E.planned(E.addDays(d, -k)), E.planned(E.addDays(d, k)));
+  return c.find(s => isStr(s) && F.exercisesFor(s).length) || null;
+}
+function fzDefaultDay() {
+  const dr = fzDraft(); if (dr && fzDays().includes(dr.date)) return dr.date;
+  const cur = d => { const st = E.dayState(d, D.events); return st.current || st.planned; };
+  if (isStr(cur(T)) || logOf(T)) return T;
+  return fzDays().slice(1).find(d => isStr(cur(d)) && !logOf(d)) || null;
+}
+const fmtSr = (sr, kg) => [sr, kg != null ? String(kg).replace('.', ',') + ' kg' : ''].filter(Boolean).join(' · ');
+const shortDate = d => { const x = E.parse(d); return `${x.getDate()} ${MES[x.getMonth()]}`; };
+const whenTxt = d => d === T ? 'hoy' : d === E.addDays(T, -1) ? 'ayer' : `el ${DIA[E.parse(d).getDay()]} ${E.parse(d).getDate()}`;
+
+function renderFz() {
+  const box = $('fz');
+  if (!fzDay || !fzDays().includes(fzDay)) fzDay = fzDefaultDay();
+  const dr = fzDraft(), sess = fzDay && fzSession(fzDay);
+  if (!fzDay || !sess) { box.innerHTML = ''; return; }
+  const log = logOf(fzDay), open = !!(dr && dr.date === fzDay);
+  if (!open && log) {
+    box.innerHTML = `<div class="card fz"><p class="lab">Fuerza registrada ✓ · ${esc(whenTxt(fzDay))}</p><h3>${esc(log.name)}</h3>
+      <ul>${log.ex.filter(e => e.sr || e.kg != null).map(e => `<li><b>${esc(e.n)}</b> ${esc(fmtSr(e.sr, e.kg))}</li>`).join('')}</ul>
+      <p class="kind">Esfuerzo ${esc(log.rpe)}/10 · ${esc(log.mins)} min${log.notes ? ' · ' + esc(log.notes) : ''}</p>
+      <button class="link" id="fzedit" type="button">Editar</button></div>`;
+    $('fzedit').addEventListener('click', () => { store.set('fzDraft', { date: fzDay, v: {} }); renderFz(); });
+    return;
+  }
+  if (!open) {
+    box.innerHTML = `<div class="card fz"><p class="lab">Registrar fuerza</p><h3>${esc(sess.name)}</h3>
+      <p>${fzDay === T ? 'Cuando acabes, apunta los kilos y el esfuerzo: con eso el entrenador te sube las cargas cada semana.' : `¿Hiciste la fuerza de ${esc(whenTxt(fzDay))}? Apúntala para que cuente.`}</p>
+      <div class="btns"><button class="btn pri" id="fzopen" type="button">Registrar la sesión</button></div></div>`;
+    $('fzopen').addEventListener('click', () => { store.set('fzDraft', { date: fzDay, v: {} }); renderFz(); });
+    return;
+  }
+  const v = dr.v || {}, ex = F.exercisesFor(sess), last = F.lastByExercise(D.logs || [], fzDay);
+  const prev = k => (log ? log.ex.find(e => e.k === k) : null);
+  const val = (name, def) => esc(v[name] ?? def ?? '');
+  const rpe = v.rpe ?? log?.rpe;
+  box.innerHTML = `<form class="card fz" id="fzf" autocomplete="off"><p class="lab">Registrar fuerza</p><h3>${esc(sess.name)}</h3>
+    <div class="q"><div class="lbl">Día</div><div class="seg s3" role="group" aria-label="Día">${fzDays().map((d, i) => `<button type="button" data-day="${d}" aria-pressed="${d === fzDay}">${['Hoy', 'Ayer', 'Anteayer'][i]}</button>`).join('')}</div></div>
+    ${ex.map((e, i) => {
+      const p = prev(e.k), l = last[e.k];
+      return `<div class="ex"><b>${esc(e.n)}</b><span class="pl">Plan: ${esc([e.sr, e.hint].filter(Boolean).join(' · '))}</span>
+        ${l ? `<span class="last">Última vez (${esc(shortDate(l.date))}): ${esc(fmtSr(l.sr, l.kg))}</span>` : ''}
+        <div class="exi"><label>Series × reps<input name="sr${i}" value="${val('sr' + i, p ? p.sr : e.sr)}"></label>
+        ${e.kg ? `<label>Kg (serie más pesada)<input name="kg${i}" inputmode="decimal" placeholder="${esc(l && l.kg != null ? String(l.kg).replace('.', ',') : '')}" value="${val('kg' + i, p && p.kg != null ? String(p.kg).replace('.', ',') : '')}"></label>` : '<span></span>'}</div></div>`;
+    }).join('')}
+    <div class="q"><div class="lbl">Esfuerzo de la sesión (RPE)</div><div class="seg s5" role="group" aria-label="Esfuerzo">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-rpe="${n}" aria-pressed="${rpe == n}">${n}</button>`).join('')}</div>
+      <p class="kind">6: te sobraban unas 4 repeticiones · 8: te sobraban 2 · 10: no podías más</p></div>
+    <label class="f">Minutos<input name="mins" inputmode="numeric" value="${val('mins', log ? log.mins : sess.mins)}"></label>
+    <label class="f">Notas (opcional)<textarea name="notes" rows="2">${val('notes', log ? log.notes : '')}</textarea></label>
+    <div class="btns"><button class="btn pri" type="submit" id="fzsave">${log ? 'Guardar cambios' : 'Guardar en intervals'}</button><button class="btn" type="button" id="fzcancel">Cancelar</button></div>
+    <div class="msg" id="fzmsg" role="status"></div></form>`;
+  const f = $('fzf'), keep = patch => { const d = fzDraft() || { date: fzDay, v: {} }; d.v = { ...d.v, ...patch }; store.set('fzDraft', d); };
+  f.addEventListener('input', e => { if (e.target.name) keep({ [e.target.name]: e.target.value }); });
+  f.addEventListener('click', e => {
+    const b = e.target.closest('button[data-rpe],button[data-day]'); if (!b) return;
+    if (b.dataset.rpe) { keep({ rpe: +b.dataset.rpe }); for (const x of f.querySelectorAll('[data-rpe]')) x.setAttribute('aria-pressed', x === b); }
+    else if (b.dataset.day !== fzDay) { fzDay = b.dataset.day; store.set('fzDraft', { date: fzDay, v: {} }); renderFz(); }
+  });
+  $('fzcancel').addEventListener('click', () => { store.del('fzDraft'); renderFz(); });
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const d = fzDraft() || { v: {} }, r = d.v.rpe ?? log?.rpe, mins = parseInt(f.mins.value, 10);
+    if (!r) { $('fzmsg').textContent = 'Marca el esfuerzo de la sesión.'; return; }
+    if (!(mins > 0)) { $('fzmsg').textContent = 'Indica los minutos.'; return; }
+    const num = s => { const n = parseFloat(String(s).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+    const out = ex.map((x, i) => ({ k: x.k, n: x.n, sr: (f['sr' + i]?.value || '').trim().replace(/(\d)\s*[xX*]\s*(\d)/g, '$1×$2'), kg: f['kg' + i] ? num(f['kg' + i].value) : null }))
+      .filter(x => x.sr || x.kg != null);
+    const b = $('fzsave'); b.disabled = true; $('fzmsg').textContent = 'Guardando…';
+    try {
+      await F.saveLog(C, { date: fzDay, name: sess.name, session: sess.id, ex: out, rpe: r, mins, notes: f.notes.value.trim() }, D.activities);
+      store.del('fzDraft'); await load({ sync: false });
+    } catch (err) { $('fzmsg').textContent = 'No se pudo guardar. Comprueba la conexión; lo escrito no se pierde.'; b.disabled = false; }
+  });
+}
+
 function renderCI() {
   const w = R.today || {};
   $('qs').innerHTML = QS.map(([k, l, opts]) => `<div class="q"><div class="lbl">${esc(l)}</div><div class="seg" role="group" aria-label="${esc(l)}">${opts.map((o, i) => `<button type="button" data-k="${k}" data-v="${i + 1}" aria-pressed="${(draft[k] ?? w[k]) == i + 1}">${esc(o)}</button>`).join('')}</div></div>`).join('');
@@ -238,7 +326,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-15d';
+const APP_VERSION = '2026-12-16a';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {

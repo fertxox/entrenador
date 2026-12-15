@@ -2,6 +2,7 @@
 import * as E from '../engine.js';
 import { S, CAL } from '../plan.js';
 import { LIMITS } from '../review.js';
+import { logsFrom } from '../fuerza.js';
 import { connect, hoyMadrid, proximoLunes, arg, actividad, kmReferencia, revisiones } from './lib.mjs';
 
 const c = connect();
@@ -58,6 +59,13 @@ for (let k = 0; k < 14; k++) {
   planActual.push({ fecha: d, dia: E.DOW[E.parse(d).getDay()], sesion: p ? { id: p.id, nombre: p.name, kind: p.kind, min: p.mins, km: p.km } : null, origen: p ? (p.custom || !CAL[d] || S[CAL[d]] !== p ? 'revision_aceptada' : 'plan_base') : 'sin_plan' });
 }
 
+// Fuerza registrada en la app (cargas por ejercicio)
+const logs = logsFrom(actsRaw).reverse();
+const fuerza = logs.map(l => ({ fecha: l.date, sesion: l.name, rpe: l.rpe, min: l.mins, ejercicios: l.ex.map(e => ({ ejercicio: e.n, series_reps: e.sr, kg: e.kg })), notas: l.notes || null }));
+const prog = {};
+for (const l of logs) for (const e of l.ex) (prog[e.k] ||= { ejercicio: e.n, sesiones: [] }).sesiones.push({ fecha: l.date, series_reps: e.sr, kg: e.kg, rpe_sesion: l.rpe });
+const progresion = Object.values(prog);
+
 const ref = kmReferencia(lunes, acts);
 console.log(JSON.stringify({
   hoy, semana_a_planificar: { inicio: lunes, fin: E.addDays(lunes, 6) },
@@ -69,7 +77,9 @@ console.log(JSON.stringify({
   ultimos_7_dias: ultimos,
   actividades_28_dias: acts.filter(a => a.fecha >= E.addDays(hoy, -27)),
   plan_actual: planActual,
+  fuerza_registrada: fuerza,
+  progresion_fuerza: progresion,
   revisiones_anteriores: revs.list.map(x => ({ semana: x.r.week_start, estado: x.r.status, titulo: x.r.title })),
   biblioteca: Object.values(S).map(s => ({ id: s.id, type: s.type, kind: s.kind, nombre: s.name, min: s.mins, km: s.km, resumen: s.summary })),
-  nota: 'La fuerza se registra en Hevy y normalmente NO aparece en actividades: que no haya sesiones de fuerza registradas no significa que no se hicieran.',
+  nota: 'Desde el 16/12/2026 la fuerza se apunta en la app (fuerza_registrada, con kilos y RPE). Antes iba en Hevy y no aparece: no des por saltada la fuerza anterior a esa fecha.',
 }, null, 1));

@@ -2,6 +2,7 @@
 // Funciona igual en el navegador y en Node (para pruebas).
 import { S, CAL, VARIANTS, WHY } from './plan.js';
 import { sessionFor, fromNote, toNote, isReviewEvent } from './review.js';
+import { logsFrom } from './fuerza.js';
 
 export { S, CAL, WHY };
 export const THRESH = { verde_plus: 1.5, verde: -1, ambar: -2.5 };
@@ -36,6 +37,8 @@ export function client({ athleteId, apiKey, base = 'https://intervals.icu/api/v1
     upsert: evs => req('POST', `${a}/events/bulk`, { params: { upsert: 'true' }, body: evs }),
     remove: id => req('DELETE', `${a}/events/${id}`),
     putWellness: (date, fields) => req('PUT', `${a}/wellness/${date}`, { body: { id: date, ...fields } }),
+    createActivity: body => req('POST', `${a}/activities/manual`, { body }),
+    updateActivity: (id, body) => req('PUT', `/activity/${id}`, { body }),
   };
 }
 
@@ -44,12 +47,12 @@ export const isDayEvent = e => /^coach-\d{4}-\d{2}-\d{2}$/.test(e.external_id ||
 export async function loadAll(c, today) {
   const [wellness, activities, evs] = await Promise.all([
     c.wellness(addDays(today, -45), today),
-    c.activities(addDays(today, -10), addDays(today, 1)),
+    c.activities(addDays(today, -60), addDays(today, 1)),   // 60 días: historial de cargas de fuerza
     c.events(addDays(today, -21), addDays(today, 14)),
   ]);
   const reviews = evs.filter(isReviewEvent).map(ev => ({ ev, r: fromNote(ev) })).filter(x => x.r);
   setReviews(reviews.map(x => x.r));
-  return { wellness, activities, events: evs.filter(isDayEvent), reviews };
+  return { wellness, activities, events: evs.filter(isDayEvent), reviews, logs: logsFrom(activities) };
 }
 
 // ---------- semáforo ----------

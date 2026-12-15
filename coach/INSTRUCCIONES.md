@@ -16,7 +16,8 @@ No modifiques archivos del repositorio, no hagas commits ni PR y no escribas nad
 
 ## Qué mirar
 
-- **Cumplimiento**: `ultimos_7_dias` (previsto frente a hecho) y `semanas`. La fuerza se registra en Hevy y normalmente **no** aparece en actividades: no la des por saltada.
+- **Cumplimiento**: `ultimos_7_dias` (previsto frente a hecho) y `semanas`. La fuerza se apunta en la app con kilos y esfuerzo (`fuerza_registrada`); lo anterior al 16/12/2026 iba en Hevy y no aparece, así que no lo des por saltado.
+- **Fuerza**: `progresion_fuerza` tiene, por ejercicio, las series × repeticiones, los kilos (de la serie más pesada) y el RPE de la sesión.
 - **Estado**: `bienestar_14_dias`. Mira la FC en reposo frente a su media, el sueño, los check-ins (fatiga, agujetas, estrés, ganas, molestias) y el color del semáforo de cada día. Busca tendencias de 3 días o más, no un día suelto.
 - **Carga**: el fitness (CTL) y la fatiga (ATL). Forma = CTL − ATL. Por debajo de −20 varios días seguidos es acumulación de fatiga.
 - **Kilómetros**: `km_carrera` y `tope_km_carrera_semana`. El script de publicar rechaza pasar de ese tope.
@@ -31,7 +32,11 @@ Por defecto **mantén el plan** si la semana fue bien: la consistencia gana. Cam
 - **Todo verde y cumplido**: sigue la progresión.
   - Tirada larga: +5-10' por semana hasta 100-110'.
   - Calidad: 4×6' → 3×10' → 2×15' → 3×12' / 2×20' (de subumbral a umbral).
-  - Fuerza: técnica → base → pesada. Las cargas las ajusta él por RPE en Hevy.
+  - Fuerza: técnica → base → pesada. Con `progresion_fuerza`, propón la carga de cada ejercicio principal:
+    - Repeticiones completas y RPE 7 o menos en las dos últimas sesiones: sube 5 kg en sentadilla, peso muerto rumano e hip thrust, y 2,5 kg en el resto.
+    - RPE 8: repite la carga.
+    - RPE 9-10, repeticiones incompletas o molestias: baja un 5-10 %.
+    - Escribe las cargas en el `why` de cada día de fuerza («Sentadilla 3×8 con 47,5 kg · PMR 3×8 con 50 kg») y menciónalo en el resumen. Si no hay registros, no inventes cargas: pide que las apunte.
 - **Ciclo**: 3 semanas de carga y 1 de descarga (−30 % de volumen, la misma intensidad en menos cantidad).
 - **Cuando se acaba el plan base** (`origen: "sin_plan"`), usa esta semana tipo y ajústala:
   - Lunes: fuerza A.
@@ -89,7 +94,7 @@ Por defecto **mantén el plan** si la semana fue bien: la consistencia gana. Cam
   - Repeticiones: una cabecera en su propia línea que acabe en `Nx` (`Series 4x`) y debajo sus pasos. **Nunca** `- 4x ...` en línea.
   - Sin comillas en las cabeceras.
   - Copia el estilo de los `steps` de la biblioteca.
-- En la fuerza, el detalle va en `notes`: ejercicios, series, repeticiones, RPE y calentamiento.
+- En la fuerza, el detalle va en `notes`: ejercicios, series, repeticiones, RPE y calentamiento. Cada ejercicio en su línea con el formato `1. Nombre: 3×8 RPE 7` (la app lee esas líneas para el registro) y con los mismos nombres que la biblioteca, para no partir el historial de cargas.
 
 ## El resumen (`summary`)
 

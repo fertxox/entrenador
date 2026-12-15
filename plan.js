@@ -219,7 +219,7 @@ export const S = {
   "km": 0,
   "summary": "Sentadilla con barra, peso muerto rumano, hip thrust, gemelo y Copenhagen",
   "steps": "",
-  "notes": "Calentamiento 8': 5' bici o remo + movilidad de cadera y tobillo + 2 series de aproximación del primer ejercicio.\n1. Sentadilla con barra libre: 3×8 RPE 6 (empieza con 40 kg; prioriza profundidad y técnica)\n2. Peso muerto rumano con barra: 3×8 RPE 6 (40-50 kg)\n3. Hip thrust con barra: 3×10 RPE 7\n4. Gemelo de pie (Smith): 3×10 lento, 2\" de pausa abajo\n5. Copenhagen plank: 2×20\" por lado\n6. Mantenimiento tren superior: press banca 2×6 + remo 2×8\nAnota el RPE de la última serie en Hevy."
+  "notes": "Calentamiento 8': 5' bici o remo + movilidad de cadera y tobillo + 2 series de aproximación del primer ejercicio.\n1. Sentadilla con barra libre: 3×8 RPE 6 (empieza con 40 kg; prioriza profundidad y técnica)\n2. Peso muerto rumano con barra: 3×8 RPE 6 (40-50 kg)\n3. Hip thrust con barra: 3×10 RPE 7\n4. Gemelo de pie (Smith): 3×10 lento, 2\" de pausa abajo\n5. Copenhagen plank: 2×20\" por lado\n6. Mantenimiento tren superior: press banca 2×6 + remo 2×8\nAl terminar, apunta kilos y RPE en la app (Registrar fuerza)."
  },
  "str_B_tec": {
   "id": "str_B_tec",
