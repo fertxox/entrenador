@@ -37,6 +37,7 @@ async function load({ sync = true } = {}) {
     V = E.weekView(T, D, store.get('hevy', []));
     store.set('lastOk', new Date().toISOString());
     render();
+    if (location.hash === '#ci') { history.replaceState(null, '', location.pathname + location.search); goCheckin(); }
   } catch (e) {
     showError(e);
   } finally {
@@ -192,6 +193,59 @@ $('hevy').addEventListener('change', async e => {
 });
 
 // ---------------------------------------------------------------- conexión
+// ---------------------------------------------------------------- aviso diario (web push)
+const VAPID = 'BFHPRI-usV65NQ13QPsAJ8At_wvCn92E6hfsWZ3g1KEO5b8RBVB26cjtfoj4qfCR5m5HcvkQg23X_4A2_smTnSc';
+const b64uBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+const swReg = 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').catch(() => null) : Promise.resolve(null);
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'checkin') { if (C) load(); goCheckin(); } });
+
+function goCheckin() { $('ci').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+
+async function renderPush() {
+  const box = $('push');
+  const reg = await swReg;
+  if (!reg || !('PushManager' in window) || !('Notification' in window)) {
+    box.innerHTML = `<p class="lab">Aviso diario</p><p>Para recibir cada mañana un aviso que te recuerde el check-in, abre Entrenador desde su icono en la pantalla de inicio (iPhone con iOS 16.4 o superior).</p>`;
+    return;
+  }
+  await navigator.serviceWorker.ready;
+  const sub = await reg.pushManager.getSubscription();
+  if (!sub) {
+    const denied = Notification.permission === 'denied';
+    box.innerHTML = `<p class="lab">Aviso diario</p><p>${denied ? 'Las notificaciones están bloqueadas. Actívalas en Ajustes del iPhone → Notificaciones → Entrenador y vuelve aquí.' : 'Cada mañana, sobre las 7:00, te llega una notificación para rellenar el estado. Al tocarla se abre aquí.'}</p>
+      ${denied ? '' : '<button class="btn" id="pushon" type="button">Activar aviso diario</button>'}<p class="msg" id="pushmsg" role="status"></p>`;
+    if (!denied) $('pushon').addEventListener('click', pushOn);
+    return;
+  }
+  const code = JSON.stringify(sub.toJSON());
+  if (store.get('pushDone', '') === sub.endpoint) {
+    box.innerHTML = `<p class="lab">Aviso diario activado</p><p>Te llegará cada mañana sobre las 7:00.</p><button class="link" id="pushshow" type="button">Ver el código otra vez</button> · <button class="link" id="pushoff" type="button">Desactivar</button>`;
+    $('pushshow').addEventListener('click', () => { store.del('pushDone'); renderPush(); });
+  } else {
+    box.innerHTML = `<p class="lab">Último paso</p><p>Este iPhone ya acepta avisos. Copia este código y envíaselo a tu entrenador en Claude (o guárdalo en GitHub como secreto <b>PUSH_SUB</b>). En cuanto esté, empiezan a llegar.</p>
+      <textarea readonly rows="4" id="pushcode" aria-label="Código del aviso">${esc(code)}</textarea>
+      <div class="btns"><button class="btn pri" id="pushcopy" type="button">Copiar código</button><button class="btn" id="pushok" type="button">Ya está enviado</button></div>
+      <p class="msg" id="pushmsg" role="status"></p><button class="link" id="pushoff" type="button">Desactivar</button>`;
+    $('pushcopy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code); $('pushmsg').textContent = 'Copiado.'; }
+      catch { $('pushcode').select(); $('pushmsg').textContent = 'Selecciona el texto y cópialo a mano.'; }
+    });
+    $('pushok').addEventListener('click', () => { store.set('pushDone', sub.endpoint); renderPush(); });
+  }
+  $('pushoff').addEventListener('click', async () => { await sub.unsubscribe().catch(() => { }); store.del('pushDone'); renderPush(); });
+}
+
+async function pushOn() {
+  const m = $('pushmsg');
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { renderPush(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(VAPID) });
+    renderPush();
+  } catch (e) { m.textContent = 'No se pudo activar: ' + e.message; }
+}
+
 function start() {
   const aid = store.get('aid', ''), key = store.get('key', '');
   if (!aid || !key) {
@@ -201,6 +255,7 @@ function start() {
   }
   C = E.client({ athleteId: aid, apiKey: key });
   load();
+  renderPush().catch(() => { });
 }
 $('setupForm').addEventListener('submit', async e => {
   e.preventDefault();

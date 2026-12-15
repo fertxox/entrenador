@@ -64,6 +64,8 @@ pre{background:var(--bg);border-radius:8px;padding:10px;overflow-x:auto;font-siz
 .seg button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-weight:500;font-size:14px;padding:4px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
 .msg{margin-top:10px;font-weight:600}
+.push{margin-top:12px}.push:empty{display:none}.push p{margin:0 0 8px}.push .lab{font-weight:600}
+.push textarea{display:block;width:100%;margin-top:6px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:13px/1.4 ui-monospace,monospace;resize:none}
 .days{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
 .day{flex:none;scroll-snap-align:start;width:120px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
 .day.today{border:3px solid var(--lvl)}
@@ -128,6 +130,7 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
         <div class="btns"><button class="btn pri" type="submit" id="cisave">Guardar check-in</button></div>
         <div class="msg" id="cimsg" role="status"></div>
       </form>
+      <div class="card push" id="push"></div>
     </section>
 
     <section>

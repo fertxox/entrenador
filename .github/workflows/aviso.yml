@@ -1,0 +1,61 @@
+name: Aviso diario
+
+# Manda cada mañana (~6:50-7:05 en Madrid) una notificación al iPhone para rellenar el check-in.
+# Hay dos horas en UTC para cubrir horario de invierno (UTC+1) y de verano (UTC+2); solo envía la que toca.
+on:
+  schedule:
+    - cron: '45 5 * * *'
+    - cron: '45 4 * * *'
+  workflow_dispatch:
+    inputs:
+      body:
+        description: Texto de la notificación
+        required: false
+        default: 'Prueba: si ves esto, el aviso diario funciona.'
+
+permissions: {}
+
+jobs:
+  aviso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: ¿Toca hoy a esta hora?
+        id: when
+        env:
+          SCHED: ${{ github.event.schedule }}
+        run: |
+          off=$(TZ=Europe/Madrid date +%z)
+          go=0
+          if [ -z "$SCHED" ]; then go=1
+          elif [ "$off" = "+0100" ] && [ "$SCHED" = "45 5 * * *" ]; then go=1
+          elif [ "$off" = "+0200" ] && [ "$SCHED" = "45 4 * * *" ]; then go=1
+          fi
+          echo "Madrid $off, cron '$SCHED' -> go=$go"
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar web-push
+        if: steps.when.outputs.go == '1'
+        run: npm install --no-save --no-audit --no-fund web-push@3.6.7
+
+      - name: Enviar notificación
+        if: steps.when.outputs.go == '1'
+        env:
+          SUB: ${{ secrets.PUSH_SUB }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          VAPID_PUBLIC: BFHPRI-usV65NQ13QPsAJ8At_wvCn92E6hfsWZ3g1KEO5b8RBVB26cjtfoj4qfCR5m5HcvkQg23X_4A2_smTnSc
+          BODY: ${{ inputs.body || '¿Qué tal has dormido? Rellena el estado de hoy.' }}
+        run: |
+          node -e '
+            const wp = require("web-push");
+            if (!process.env.SUB) { console.log("::error::Falta el secreto PUSH_SUB (activa el aviso en la app y guarda el código)."); process.exit(1); }
+            const sub = JSON.parse(process.env.SUB);
+            wp.setVapidDetails("https://fertxox.github.io/entrenador/", process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
+            wp.sendNotification(sub, JSON.stringify({ title: "Entrenador", body: process.env.BODY, url: "./#ci" }), { TTL: 4 * 3600, urgency: "high" })
+              .then(r => console.log("Enviado:", r.statusCode))
+              .catch(e => {
+                console.log("Error", e.statusCode, e.body);
+                if (e.statusCode === 404 || e.statusCode === 410) console.log("::error::La suscripción del iPhone ya no vale: vuelve a activar el aviso en la app y guarda el código nuevo.");
+                process.exit(1);
+              });
+          '
