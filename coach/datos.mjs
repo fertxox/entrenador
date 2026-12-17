@@ -2,7 +2,7 @@
 import * as E from '../engine.js';
 import { S, CAL } from '../plan.js';
 import { LIMITS } from '../review.js';
-import { logsFrom, setsOf, fmtSet } from '../fuerza.js';
+import { logsFrom, setsOf, fmtSet, hrPerSet } from '../fuerza.js';
 import { connect, hoyMadrid, proximoLunes, arg, actividad, kmReferencia, revisiones } from './lib.mjs';
 
 const c = connect();
@@ -61,7 +61,21 @@ for (let k = 0; k < 14; k++) {
 
 // Fuerza registrada en la app (cargas por ejercicio)
 const logs = logsFrom(actsRaw).reverse();
-const fuerza = logs.map(l => ({ fecha: l.date, sesion: l.name, rpe: l.rpe, min: l.mins, ejercicios: l.ex.map(e => ({ ejercicio: e.n, series_reps: e.sr, kg: e.kg, series: setsOf(e).map(fmtSet) })), notas: l.notes || null }));
+const fuerza = [];
+for (const l of logs) {
+  const a = actsRaw.find(x => x.id === l.id) || {}, timed = l.ex.some(e => setsOf(e).some(s => s.at));
+  let porSerie = null;
+  if (a.source !== 'MANUAL' && a.average_heartrate && timed) {
+    try {
+      const st = await c.streams(a.id, 'heartrate,time'), g = t => (st.find(s => s.type === t) || {}).data || [];
+      porSerie = hrPerSet(l, Date.parse(a.start_date) / 1000, g('time'), g('heartrate'));
+    } catch { }
+  }
+  fuerza.push({ fecha: l.date, sesion: l.name, rpe: l.rpe, min: l.mins, reloj: a.source !== 'MANUAL',
+    pulso_medio: a.average_heartrate ? Math.round(a.average_heartrate) : null, pulso_max: a.max_heartrate ?? null,
+    ejercicios: l.ex.map(e => ({ ejercicio: e.n, series_reps: e.sr, kg: e.kg, series: setsOf(e).map(fmtSet) })),
+    pulso_por_serie: porSerie, notas: l.notes || null });
+}
 const prog = {};
 for (const l of logs) for (const e of l.ex) (prog[e.k] ||= { ejercicio: e.n, sesiones: [] }).sesiones.push({ fecha: l.date, series_reps: e.sr, kg: e.kg, rpe_sesion: l.rpe });
 const progresion = Object.values(prog);

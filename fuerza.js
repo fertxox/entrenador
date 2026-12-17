@@ -96,20 +96,69 @@ export function lastByExercise(logs, before) {
   return out;
 }
 
-// Guarda (crea o actualiza) el registro del día. Si ese día hay una actividad de fuerza del reloj, la completa.
+// Actividad del reloj que puede ser la sesión de fuerza (Cardio en el Forerunner llega como «Workout»)
+const WATCH_TYPES = ['WeightTraining', 'Workout', 'HighIntensityIntervalTraining'];
+export const isWatchStrength = a => a.source !== 'MANUAL' && WATCH_TYPES.includes(a.type) && !fromActivity(a);
+const dayOf = a => a.start_date_local.slice(0, 10);
+const longest = list => list.sort((a, b) => (b.moving_time || 0) - (a.moving_time || 0))[0] || null;
+// Campos para que la actividad del reloj pase a ser la sesión de fuerza (conserva su pulso y su hora)
+function watchFields(a, log) {
+  const est = loadFor(log.rpe, log.mins) || 0;
+  return { name: log.name, description: describe(log), icu_rpe: log.rpe, type: 'WeightTraining',
+    ...(est > (a.icu_training_load || 0) ? { icu_training_load: est } : {}) };
+}
+
+// Guarda (crea o actualiza) el registro del día. Si ese día hay una actividad del reloj, la completa
+// y borra la copia que la app hubiera creado antes, para que no salgan dos sesiones.
 export async function saveLog(c, log, activities) {
-  const same = activities.filter(a => a.start_date_local.slice(0, 10) === log.date);
-  const mine = same.find(a => fromActivity(a));
-  const watch = same.find(a => (a.type === 'WeightTraining' || a.type === 'Workout') && !fromActivity(a));
-  const target = mine || watch;
-  const fields = { name: log.name, description: describe(log), icu_rpe: log.rpe };
-  if (target) {
-    if (!target.icu_training_load && !target.average_heartrate) fields.icu_training_load = loadFor(log.rpe, log.mins);
-    if (target === mine) Object.assign(fields, { moving_time: log.mins * 60, elapsed_time: log.mins * 60, icu_training_load: loadFor(log.rpe, log.mins) });
-    return c.updateActivity(target.id, fields);
+  const same = activities.filter(a => dayOf(a) === log.date);
+  const mine = same.find(a => a.source === 'MANUAL' && fromActivity(a));
+  const watch = longest(same.filter(isWatchStrength)) || same.find(a => a.source !== 'MANUAL' && fromActivity(a));
+  if (watch) {
+    const r = await c.updateActivity(watch.id, watchFields(watch, log));
+    if (mine) await c.deleteActivity(mine.id);
+    return r;
   }
+  if (mine) return c.updateActivity(mine.id, { name: log.name, description: describe(log), icu_rpe: log.rpe,
+    moving_time: log.mins * 60, elapsed_time: log.mins * 60, icu_training_load: loadFor(log.rpe, log.mins) });
   return c.createActivity({
     ...fields, type: 'WeightTraining', start_date_local: `${log.date}T${log.time || '07:30'}:00`,
     moving_time: log.mins * 60, elapsed_time: log.mins * 60, icu_training_load: loadFor(log.rpe, log.mins), external_id: EXT + log.date,
+  });
+}
+
+// Une los registros hechos en la app con la actividad del reloj del mismo día (si el reloj sincronizó después).
+// El registro se copia entero a la actividad del reloj y la copia manual se borra. Devuelve cuántas unió.
+export async function mergeDuplicates(c, activities) {
+  let n = 0;
+  for (const m of activities.filter(a => a.source === 'MANUAL' && fromActivity(a))) {
+    const w = longest(activities.filter(a => dayOf(a) === dayOf(m) && isWatchStrength(a)));
+    if (!w) continue;
+    const l = fromActivity(m);
+    await c.updateActivity(w.id, watchFields(w, { ...l, mins: Math.round((w.moving_time || 0) / 60) || l.mins }));
+    await c.deleteActivity(m.id);
+    n++;
+  }
+  return n;
+}
+
+// Tiempo entre series (de un ✓ al siguiente) por ejercicio, en segundos
+export function cycles(log) {
+  const out = [];
+  for (const e of log.ex) {
+    const t = setsOf(e).map(s => s.at).filter(Boolean);
+    for (let i = 1; i < t.length; i++) out.push({ k: e.k, n: e.n, s: t[i] - t[i - 1] });
+  }
+  return out;
+}
+
+// Pulso en cada serie a partir del pulso del reloj: máximo al terminar la serie y mínimo antes de la siguiente
+export function hrPerSet(log, startEpoch, time, hr) {
+  const at = (from, to) => { const v = []; for (let i = 0; i < time.length; i++) { const t = startEpoch + time[i]; if (t >= from && t <= to && hr[i]) v.push(hr[i]); } return v; };
+  const all = log.ex.flatMap(e => setsOf(e).map((s, j) => ({ e: e.n, j: j + 1, s }))).filter(x => x.s.at).sort((a, b) => a.s.at - b.s.at);
+  return all.map((x, i) => {
+    const next = all[i + 1], peak = at(x.s.at - 45, x.s.at + 10), rest = next ? at(x.s.at, next.s.at - 20) : [];
+    return { ejercicio: x.e, serie: x.j, serie_txt: fmtSet(x.s), pulso_max: peak.length ? Math.max(...peak) : null,
+      hasta_siguiente_s: next ? next.s.at - x.s.at : null, pulso_min_descanso: rest.length ? Math.min(...rest) : null };
   });
 }

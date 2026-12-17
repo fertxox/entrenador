@@ -31,6 +31,8 @@ async function load({ sync = true } = {}) {
   try {
     T = E.todayIso();
     D = await E.loadAll(C, T);
+    // si el reloj sincronizó una sesión de fuerza después de registrarla en la app, se unen en una sola
+    try { if (await F.mergeDuplicates(C, D.activities)) { D.activities = await C.activities(E.addDays(T, -60), E.addDays(T, 1)); D.logs = F.logsFrom(D.activities); } } catch { }
     if (sync) {
       const r = await E.syncWeek(C, T, D.events);
       if (r.uploaded || r.deleted) D.events = (await C.events(E.addDays(T, -21), E.addDays(T, 14))).filter(E.isDayEvent);
@@ -195,7 +197,7 @@ function newWorkout(date, sess, log) {
   const last = F.lastByExercise(D.logs || [], date);
   const mk = (e, plan) => {
     const p = planOf(plan), prev = last[e.k] ? last[e.k].sets : [], had = log && log.ex.find(x => x.k === e.k);
-    const sets = had ? F.setsOf(had).map(s => ({ kg: str(s.kg), reps: str(s.reps), secs: str(s.secs), done: true }))
+    const sets = had ? F.setsOf(had).map(s => ({ kg: str(s.kg), reps: str(s.reps), secs: str(s.secs), done: true, ...(s.at ? { at: s.at } : {}) }))
       : Array.from({ length: p.n || 3 }, () => ({ kg: '', reps: '', secs: '', done: false }));
     return { k: e.k, n: e.n, hint: e.hint || '', plan: plan || '', kg: e.kg !== false && !p.secs, secs: !!p.secs, preps: p.reps, psecs: p.secs, prev, prevDate: last[e.k] ? last[e.k].date : null, sets };
   };
@@ -213,10 +215,12 @@ function renderFz() {
   const sess = fzSession(fzDay), log = logOf(fzDay);
   const seg = `<div class="seg s3" role="group" aria-label="Día">${fzDays().map((d, i) => `<button type="button" data-a="day" data-d="${d}" aria-pressed="${d === fzDay}">${['Hoy', 'Ayer', 'Anteayer'][i]}</button>`).join('')}</div>`;
   if (log) {
-    const sets = log.ex.reduce((n, e) => n + F.setsOf(e).length, 0);
+    const sets = log.ex.reduce((n, e) => n + F.setsOf(e).length, 0), act = (D.activities || []).find(a => a.id === log.id);
     box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">Entreno registrado ✓ · ${esc(whenTxt(fzDay))}</p><h3>${esc(log.name)}</h3>
       <div class="sumw"><div><b>${esc(log.mins)}</b><span>minutos</span></div><div><b>${kgTxt(F.volume(log.ex))}</b><span>kg de volumen</span></div><div><b>${sets}</b><span>series</span></div></div>
-      <ul class="wlist">${log.ex.map(e => `<li><b>${esc(e.n)}</b><span>${esc(F.setsOf(e).map(F.fmtSet).join(' · '))}</span></li>`).join('')}</ul>
+      ${act && act.average_heartrate ? `<p class="hrline"><span class="pill ok">Reloj unido ✓</span> Pulso medio ${Math.round(act.average_heartrate)} · máx. ${esc(act.max_heartrate ?? '—')}</p>`
+        : `<p class="kind">Sin pulso del reloj. Si grabaste Cardio, se unirá solo al sincronizar.</p>`}
+      <ul class="wlist">${log.ex.map(e => { const cy = F.cycles({ ex: [e] }).map(x => x.s); return `<li><b>${esc(e.n)}</b><span>${esc(F.setsOf(e).map(F.fmtSet).join(' · '))}${cy.length ? ` · entre series ~${esc(clock(cy.reduce((a, b) => a + b, 0) / cy.length))}` : ''}</span></li>`; }).join('')}</ul>
       <p class="kind">Esfuerzo ${esc(log.rpe)}/10${log.notes ? ' · ' + esc(log.notes) : ''}</p>
       <div class="btns"><button class="btn" type="button" data-a="edit">Editar</button></div></div>`;
     return;
@@ -226,6 +230,7 @@ function renderFz() {
   const lab = isStr(cur) ? (fzDay === T ? 'Toca hoy' : `Prevista ${whenTxt(fzDay)}`) : (fzDay === T ? 'Hoy no toca fuerza en tu plan; si entrenas igualmente:' : 'Sesión de fuerza más cercana:');
   box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">${esc(lab)}</p><h3>${esc(sess.name)}</h3><p class="sum">${esc(sess.summary || '')}</p>
     <ul class="wlist">${F.exercisesFor(sess).map(e => `<li><b>${esc(e.n)}</b><span>${esc([e.sr, e.hint].filter(Boolean).join(' · '))}${last[e.k] ? ` · última vez: ${esc(last[e.k].sets.map(F.fmtSet).join(', '))}` : ''}</span></li>`).join('')}</ul>
+    ${fzDay === T ? '<p class="tip">⌚ Antes de empezar, pon <b>Cardio</b> en el reloj. Al sincronizar, la app une tu pulso con las series y cada ✓ marca el final de una serie: así se ven tus descansos.</p>' : ''}
     <div class="btns"><button class="btn pri" type="button" data-a="start">${fzDay === T ? 'Empezar entreno' : 'Registrar entreno'}</button></div>
     <details><summary>Calentamiento y notas de la sesión</summary><p class="notes">${esc(sess.notes)}</p></details></div>`;
 }
@@ -269,7 +274,7 @@ function tick() {
   const left = (w.restEnd - Date.now()) / 1000;
   if (left < -4) { w.restEnd = null; WK.set(w); bar.hidden = true; return; }
   bar.hidden = false; bar.classList.toggle('end', left <= 0);
-  const html = left > 0 ? `<b>${clock(left)}</b><span class="rl">Descanso</span><button type="button" data-r="-15">−15</button><button type="button" data-r="15">+15</button><button type="button" data-r="0">Saltar</button>`
+  const html = left > 0 ? `<i class="rp" style="width:${Math.max(0, Math.min(100, 100 - left / (w.restTotal || 1) * 100))}%"></i><b>${clock(left)}</b><span class="rl">Descanso</span><button type="button" data-r="-15">−15</button><button type="button" data-r="15">+15</button><button type="button" data-r="0">Saltar</button>`
     : `<b>¡Ya!</b><span class="rl">Descanso terminado: siguiente serie</span>`;
   if (bar.dataset.h !== html) { bar.innerHTML = html; bar.dataset.h = html; }
 }
@@ -300,6 +305,7 @@ $('fz').addEventListener('click', async e => {
     const val = ex.secs ? s.secs : s.reps;
     if (!s.done && !val) { r.querySelector(`input[data-f=${ex.secs ? 'secs' : 'reps'}]`).focus(); return; }
     s.done = !s.done; r.classList.toggle('done', s.done); b.setAttribute('aria-pressed', s.done);
+    if (s.done && w.started) s.at = Math.round(Date.now() / 1000); else if (!s.done) delete s.at;
     if (s.done) startRest(w, ex.kg ? 120 : 60);
     WK.set(w); tick(); return;
   }
@@ -331,7 +337,7 @@ async function saveWorkout(w, b) {
   if (!w.rpe) { msg.textContent = 'Marca el esfuerzo de la sesión.'; return; }
   if (!(mins > 0)) { msg.textContent = 'Indica los minutos.'; return; }
   const ex = w.ex.map(e => {
-    const sets = e.sets.filter(s => s.done).map(s => e.secs ? { secs: num(s.secs) } : { kg: e.kg ? num(s.kg) : null, reps: num(s.reps) });
+    const sets = e.sets.filter(s => s.done).map(s => ({ ...(e.secs ? { secs: num(s.secs) } : { kg: e.kg ? num(s.kg) : null, reps: num(s.reps) }), ...(s.at ? { at: s.at } : {}) }));
     return { k: e.k, n: e.n, sets, ...F.summarize(sets) };
   }).filter(e => e.sets.length);
   if (!ex.length) { msg.textContent = 'No hay ninguna serie marcada con ✓.'; return; }
@@ -366,12 +372,37 @@ $('back').addEventListener('click', () => {
   else { history.replaceState({ v: 'home' }, '', location.pathname + location.search); show('home'); }
 });
 window.addEventListener('popstate', () => show(hashView()));
+setTimeout(() => $('tiles').classList.remove('intro'), 2500);   // la entrada animada de los cuadros, solo al abrir
 $('tiles').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 
 const dec = n => String(Math.round(n * 10) / 10).replace('.', ',');
+const ACC = { hoy: '#4f8cff', estado: '#ffffff', fuerza: '#ff7a45', revision: '#a77bff', semana: '#2ec4b6', tendencias: '#ff5d8f', guia: '#f5c542', ajustes: '#9aa0a8' };
+const ICO = {
+  hoy: 'M13 2 4 14h7l-1 8 9-12h-7l1-8z',
+  estado: 'M3 12h4l2-5 4 10 2-5h6',
+  fuerza: 'M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12',
+  revision: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z',
+  semana: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  tendencias: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  guia: 'M12 8h.01M11 12h1v5h1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  ajustes: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+};
+// Mini gráfica de los últimos días para un cuadro
+function spark(v) {
+  const p = v.map((y, i) => [i, y]).filter(a => a[1] != null);
+  if (p.length < 2) return '';
+  const lo = Math.min(...p.map(a => a[1])) - 1, hi = Math.max(...p.map(a => a[1])) + 1, W = 100, H = 30;
+  const xy = p.map(([i, y]) => [(i / (v.length - 1) * W).toFixed(1), (H - 3 - (y - lo) / (hi - lo) * (H - 6)).toFixed(1)]);
+  const d = 'M' + xy.map(a => a.join(',')).join('L');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="ar" d="${d}L${xy[xy.length - 1][0]},${H}L${xy[0][0]},${H}z"/><path d="${d}"/></svg>`;
+}
 function renderTiles() {
   if (!D || !R) return;
-  const I = todayInfo(), t = (v, label, val, sub, o = {}) => `<button type="button" class="tile${o.cls ? ' ' + o.cls : ''}" data-go="${v}"><span class="tl">${esc(label)}</span><span class="tv">${esc(val)}</span><span class="ts">${esc(sub)}</span>${o.badge ? `<span class="badge${o.ok ? ' ok' : ''}">${esc(o.badge)}</span>` : ''}</button>`;
+  let n = 0;
+  const I = todayInfo(), t = (v, label, val, sub, o = {}) => {
+    const body = `<span class="tl">${esc(label)}</span><span class="tv">${esc(val)}</span><span class="ts">${esc(sub)}</span>${o.extra || ''}`;
+    return `<button type="button" class="tile${o.cls ? ' ' + o.cls : ''}" data-go="${v}" style="--acc:${ACC[v]};--i:${n++}"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${ICO[v]}"/></svg></span>${o.cls && o.cls.includes('wide') ? `<span class="tx">${body}</span>` : body}${o.badge ? `<span class="badge${o.ok ? ' ok' : ''}">${esc(o.badge)}</span>` : ''}</button>`;
+  };
   const s = I.session, alt = I.variants[I.level];
   const hoy = t('hoy', 'Hoy', s ? s.name : 'Sin sesión', s ? [TYPE[s.type] || s.type, s.mins ? s.mins + ' min' : '', s.km ? '≈' + s.km + ' km' : ''].filter(Boolean).join(' · ') : 'Día libre',
     { cls: 'wide', badge: I.doneSame ? 'Hecho ✓' : I.st.changed ? 'Ajustada' : (I.level !== 'verde' && alt && !I.doneSame) ? 'Propuesta' : '', ok: I.doneSame });
@@ -388,9 +419,10 @@ function renderTiles() {
     : rv.r.status === 'pending' ? t('revision', 'Revisión', 'Por decidir', rv.r.title, { badge: 'Nueva', cls: 'alert' })
     : t('revision', 'Revisión', rv.r.status === 'accepted' ? 'Aceptada' : 'Descartada', rv.r.title);
   const k = V.week, tr = V.trend, last = key => tr.map(x => x[key]).filter(x => x != null).pop();
+  const pc = k.run_km_plan ? Math.min(100, Math.round(k.run_km_done / k.run_km_plan * 100)) : 0;
   $('tiles').innerHTML = hoy + est + fz + rev
-    + t('semana', 'Semana', `${dec(k.run_km_done)}/${dec(k.run_km_plan)} km`, `Fuerza ${k.strength_done}/${k.strength_plan} · ${dec(k.hours_done)}/${dec(k.hours_plan)} h`)
-    + t('tendencias', 'Tendencias', `${last('rhr') ?? '—'} ppm`, `FC en reposo · sueño ${last('sleep') != null ? dec(last('sleep')) + ' h' : '—'}`)
+    + t('semana', 'Semana', `${dec(k.run_km_done)}/${dec(k.run_km_plan)} km`, `Fuerza ${k.strength_done}/${k.strength_plan} · ${dec(k.hours_done)}/${dec(k.hours_plan)} h`, { extra: `<span class="mbar"><i style="width:${pc}%"></i></span>` })
+    + t('tendencias', 'Tendencias', `${last('rhr') ?? '—'} ppm`, `FC en reposo · sueño ${last('sleep') != null ? dec(last('sleep')) + ' h' : '—'}`, { extra: spark(tr.slice(-14).map(x => x.rhr)) })
     + t('guia', 'Guía', 'Cómo funciona', 'Semáforo, revisión y fuerza')
     + t('ajustes', 'Ajustes', 'Avisos y clave', 'Aviso diario, intervals.icu');
 }
@@ -470,7 +502,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-17a';
+const APP_VERSION = '2026-12-17b';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {

@@ -39,6 +39,8 @@ export function client({ athleteId, apiKey, base = 'https://intervals.icu/api/v1
     putWellness: (date, fields) => req('PUT', `${a}/wellness/${date}`, { body: { id: date, ...fields } }),
     createActivity: body => req('POST', `${a}/activities/manual`, { body }),
     updateActivity: (id, body) => req('PUT', `/activity/${id}`, { body }),
+    deleteActivity: id => req('DELETE', `/activity/${id}`),
+    streams: (id, types) => req('GET', `/activity/${id}/streams.json`, { params: { types } }),
   };
 }
 
