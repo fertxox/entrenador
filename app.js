@@ -39,7 +39,6 @@ async function load({ sync = true } = {}) {
     V = E.weekView(T, D, store.get('hevy', []));
     store.set('lastOk', new Date().toISOString());
     render();
-    if (location.hash === '#ci') { history.replaceState(null, '', location.pathname + location.search); goCheckin(); }
   } catch (e) {
     showError(e);
   } finally {
@@ -72,13 +71,14 @@ function render() {
   const d = E.parse(T);
   document.documentElement.style.setProperty('--lvl', LV[I.level].c);
   document.querySelector('meta[name=theme-color]').setAttribute('content', LV[I.level].c);
-  $('today').textContent = `${DIA[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]}`.replace(/^./, c => c.toUpperCase());
+  dateTxt = `${DIA[d.getDay()]} ${d.getDate()} ${MES[d.getMonth()]}`.replace(/^./, c => c.toUpperCase());
   $('score').textContent = (I.total > 0 ? '+' : '') + String(I.total).replace('.', ',');
   $('lvl').textContent = LV[I.level].n; $('lvltxt').textContent = LV[I.level].t;
   const chips = R.comps.map(c => ({ label: c.label, value: c.value, ref: c.ref, p: c.points }));
   chips.push({ label: 'Check-in', value: I.cp == null ? 'Pendiente' : (I.pain ? 'Con molestia' : 'Hecho'), ref: I.cp == null ? 'rellénalo abajo' : 'sensaciones de hoy', p: I.cp });
   $('chips').innerHTML = chips.map(c => `<div class="chip"><span>${esc(c.label)}</span><b>${esc(c.value)}</b><span>${esc(c.ref)}${c.p != null ? ` · <i>${c.p > 0 ? '+' : ''}${esc(String(c.p).replace('.', ','))}</i>` : ''}</span></div>`).join('');
-  renderReview(); renderSession(I); renderFz(); renderCI(); renderWeek(); renderCharts();
+  renderReview(); renderSession(I); renderFz(); renderCI(); renderWeek(); renderCharts(); renderTiles();
+  if (!shown) { shown = true; const v = hashView(); history.replaceState({ v }, '', location.pathname + location.search + (v === 'home' ? '' : '#' + v)); show(v); } else setTitle();
   $('who').textContent = store.get('aid', '');
 }
 
@@ -90,7 +90,7 @@ function renderReview() {
   const box = $('review');
   // la revisión más reciente cuya semana aún no ha terminado
   const x = (D.reviews || []).filter(v => E.addDays(v.r.week_start, 6) >= T).sort((a, b) => a.r.week_start < b.r.week_start ? 1 : -1)[0];
-  if (!x) { box.innerHTML = ''; return; }
+  if (!x) { box.innerHTML = `<div class="card"><h3>Sin revisión para esta semana</h3><p>Cada domingo a las 18:30 Claude revisa tu semana (estado, kilómetros, lo que has hecho y tus cargas de fuerza) y te propone la siguiente. A las 20:00 te llega un aviso y la verás aquí.</p></div>`; return; }
   const r = x.r, range = `${dayLabel(r.week_start)} – ${dayLabel(E.addDays(r.week_start, 6))}`;
   const list = (withPrev) => `<ol>${r.days.map(it => {
     const s = RV.sessionFor(it), prev = withPrev ? E.planned(it.date) : null, changed = withPrev && (!prev || !s || prev.name !== s.name);
@@ -164,13 +164,14 @@ function renderSession(I) {
   });
 }
 
-// ---------------------------------------------------------------- registro de fuerza
-// Se guarda en intervals.icu como actividad (cuenta en la carga) y la revisión semanal lo lee.
+// ---------------------------------------------------------------- fuerza: entreno al estilo Hevy
+// Cada serie con kilos y repeticiones; «anterior» es lo de la última vez. Se guarda en intervals.icu como actividad.
 let fzDay = null;
-const fzDraft = () => store.get('fzDraft', null);
+const WK = { get: () => store.get('wk', null), set: w => store.set('wk', w), del: () => store.del('wk') };
 const isStr = s => !!(s && s.type === 'WeightTraining');
 const fzDays = () => [0, 1, 2].map(k => E.addDays(T, -k));
 const logOf = d => (D.logs || []).find(l => l.date === d) || null;
+const curOf = d => { const st = E.dayState(d, D.events); return st.current || st.planned; };
 // Ejercicios del día: las variantes (suave, +1 serie) usan los de la sesión prevista o la más cercana
 function fzSession(d) {
   const st = E.dayState(d, D.events), c = [st.current, st.planned];
@@ -178,77 +179,220 @@ function fzSession(d) {
   return c.find(s => isStr(s) && F.exercisesFor(s).length) || null;
 }
 function fzDefaultDay() {
-  const dr = fzDraft(); if (dr && fzDays().includes(dr.date)) return dr.date;
-  const cur = d => { const st = E.dayState(d, D.events); return st.current || st.planned; };
-  if (isStr(cur(T)) || logOf(T)) return T;
-  return fzDays().slice(1).find(d => isStr(cur(d)) && !logOf(d)) || null;
+  const w = WK.get(); if (w && fzDays().includes(w.date)) return w.date;
+  if (isStr(curOf(T)) || logOf(T)) return T;
+  return fzDays().slice(1).find(d => isStr(curOf(d)) && !logOf(d)) || T;
 }
-const fmtSr = (sr, kg) => [sr, kg != null ? String(kg).replace('.', ',') + ' kg' : ''].filter(Boolean).join(' · ');
 const shortDate = d => { const x = E.parse(d); return `${x.getDate()} ${MES[x.getMonth()]}`; };
 const whenTxt = d => d === T ? 'hoy' : d === E.addDays(T, -1) ? 'ayer' : `el ${DIA[E.parse(d).getDay()]} ${E.parse(d).getDate()}`;
+const kgTxt = n => Math.round(n).toLocaleString('es-ES');
+const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+const planOf = sr => { const m = String(sr || '').match(/(\d+)×(\d+)("?)/); return m ? { n: +m[1], reps: m[3] ? null : +m[2], secs: m[3] ? +m[2] : null } : { n: 3, reps: null, secs: null }; };
+const str = v => v == null ? '' : String(v).replace('.', ',');
+const num = s => { const n = parseFloat(String(s).replace(',', '.')); return Number.isFinite(n) ? n : null; };
+
+function newWorkout(date, sess, log) {
+  const last = F.lastByExercise(D.logs || [], date);
+  const mk = (e, plan) => {
+    const p = planOf(plan), prev = last[e.k] ? last[e.k].sets : [], had = log && log.ex.find(x => x.k === e.k);
+    const sets = had ? F.setsOf(had).map(s => ({ kg: str(s.kg), reps: str(s.reps), secs: str(s.secs), done: true }))
+      : Array.from({ length: p.n || 3 }, () => ({ kg: '', reps: '', secs: '', done: false }));
+    return { k: e.k, n: e.n, hint: e.hint || '', plan: plan || '', kg: e.kg !== false && !p.secs, secs: !!p.secs, preps: p.reps, psecs: p.secs, prev, prevDate: last[e.k] ? last[e.k].date : null, sets };
+  };
+  const ex = F.exercisesFor(sess).map(e => mk(e, e.sr));
+  if (log) for (const x of log.ex) if (!ex.some(e => e.k === x.k)) ex.push(mk({ k: x.k, n: x.n, kg: x.kg != null }, ''));
+  return { date, session: sess.id, name: sess.name, started: date === T && !log ? Date.now() : null, ex,
+    rpe: log ? log.rpe : null, notes: log ? log.notes : '', mins: log ? log.mins : '', editing: !!log, finishing: false, adding: false, restEnd: null, restTotal: 0 };
+}
 
 function renderFz() {
   const box = $('fz');
+  const w = WK.get();
+  if (w) { fzDay = w.date; box.innerHTML = workoutHTML(w); tick(); return; }
   if (!fzDay || !fzDays().includes(fzDay)) fzDay = fzDefaultDay();
-  const dr = fzDraft(), sess = fzDay && fzSession(fzDay);
-  if (!fzDay || !sess) { box.innerHTML = ''; return; }
-  const log = logOf(fzDay), open = !!(dr && dr.date === fzDay);
-  if (!open && log) {
-    box.innerHTML = `<div class="card fz"><p class="lab">Fuerza registrada ✓ · ${esc(whenTxt(fzDay))}</p><h3>${esc(log.name)}</h3>
-      <ul>${log.ex.filter(e => e.sr || e.kg != null).map(e => `<li><b>${esc(e.n)}</b> ${esc(fmtSr(e.sr, e.kg))}</li>`).join('')}</ul>
-      <p class="kind">Esfuerzo ${esc(log.rpe)}/10 · ${esc(log.mins)} min${log.notes ? ' · ' + esc(log.notes) : ''}</p>
-      <button class="link" id="fzedit" type="button">Editar</button></div>`;
-    $('fzedit').addEventListener('click', () => { store.set('fzDraft', { date: fzDay, v: {} }); renderFz(); });
+  const sess = fzSession(fzDay), log = logOf(fzDay);
+  const seg = `<div class="seg s3" role="group" aria-label="Día">${fzDays().map((d, i) => `<button type="button" data-a="day" data-d="${d}" aria-pressed="${d === fzDay}">${['Hoy', 'Ayer', 'Anteayer'][i]}</button>`).join('')}</div>`;
+  if (log) {
+    const sets = log.ex.reduce((n, e) => n + F.setsOf(e).length, 0);
+    box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">Entreno registrado ✓ · ${esc(whenTxt(fzDay))}</p><h3>${esc(log.name)}</h3>
+      <div class="sumw"><div><b>${esc(log.mins)}</b><span>minutos</span></div><div><b>${kgTxt(F.volume(log.ex))}</b><span>kg de volumen</span></div><div><b>${sets}</b><span>series</span></div></div>
+      <ul class="wlist">${log.ex.map(e => `<li><b>${esc(e.n)}</b><span>${esc(F.setsOf(e).map(F.fmtSet).join(' · '))}</span></li>`).join('')}</ul>
+      <p class="kind">Esfuerzo ${esc(log.rpe)}/10${log.notes ? ' · ' + esc(log.notes) : ''}</p>
+      <div class="btns"><button class="btn" type="button" data-a="edit">Editar</button></div></div>`;
     return;
   }
-  if (!open) {
-    box.innerHTML = `<div class="card fz"><p class="lab">Registrar fuerza</p><h3>${esc(sess.name)}</h3>
-      <p>${fzDay === T ? 'Cuando acabes, apunta los kilos y el esfuerzo: con eso el entrenador te sube las cargas cada semana.' : `¿Hiciste la fuerza de ${esc(whenTxt(fzDay))}? Apúntala para que cuente.`}</p>
-      <div class="btns"><button class="btn pri" id="fzopen" type="button">Registrar la sesión</button></div></div>`;
-    $('fzopen').addEventListener('click', () => { store.set('fzDraft', { date: fzDay, v: {} }); renderFz(); });
-    return;
+  if (!sess) { box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p>No hay sesión de fuerza en tu plan cerca de esta fecha.</p></div>`; return; }
+  const last = F.lastByExercise(D.logs || [], fzDay), cur = curOf(fzDay);
+  const lab = isStr(cur) ? (fzDay === T ? 'Toca hoy' : `Prevista ${whenTxt(fzDay)}`) : (fzDay === T ? 'Hoy no toca fuerza en tu plan; si entrenas igualmente:' : 'Sesión de fuerza más cercana:');
+  box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">${esc(lab)}</p><h3>${esc(sess.name)}</h3><p class="sum">${esc(sess.summary || '')}</p>
+    <ul class="wlist">${F.exercisesFor(sess).map(e => `<li><b>${esc(e.n)}</b><span>${esc([e.sr, e.hint].filter(Boolean).join(' · '))}${last[e.k] ? ` · última vez: ${esc(last[e.k].sets.map(F.fmtSet).join(', '))}` : ''}</span></li>`).join('')}</ul>
+    <div class="btns"><button class="btn pri" type="button" data-a="start">${fzDay === T ? 'Empezar entreno' : 'Registrar entreno'}</button></div>
+    <details><summary>Calentamiento y notas de la sesión</summary><p class="notes">${esc(sess.notes)}</p></details></div>`;
+}
+
+function workoutHTML(w) {
+  const rows = w.ex.map((e, i) => {
+    const cls = e.kg ? '' : ' nokg';
+    const sets = e.sets.map((s, j) => {
+      const pv = e.prev[j] || e.prev[e.prev.length - 1];
+      const phKg = pv && pv.kg != null ? str(pv.kg) : '', phR = e.secs ? str(pv ? pv.secs : e.psecs) : str(pv && pv.reps != null ? pv.reps : e.preps);
+      return `<div class="st${cls}${s.done ? ' done' : ''}" data-i="${i}" data-j="${j}"><span class="n">${j + 1}</span><span class="pv">${e.prev[j] ? esc(F.fmtSet(e.prev[j])) : '—'}</span>
+        ${e.kg ? `<input data-f="kg" inputmode="decimal" aria-label="Kilos serie ${j + 1}" placeholder="${esc(phKg)}" value="${esc(s.kg)}">` : ''}
+        <input data-f="${e.secs ? 'secs' : 'reps'}" inputmode="numeric" aria-label="${e.secs ? 'Segundos' : 'Repeticiones'} serie ${j + 1}" placeholder="${esc(phR)}" value="${esc(e.secs ? s.secs : s.reps)}">
+        <button type="button" class="ck" data-a="check" aria-label="Serie ${j + 1} hecha" aria-pressed="${s.done}">✓</button></div>`;
+    }).join('');
+    return `<div class="wx"><h3>${esc(e.n)}</h3>${e.plan || e.hint ? `<p class="pl">Plan: ${esc([e.plan, e.hint].filter(Boolean).join(' · '))}</p>` : ''}
+      ${e.prevDate ? `<p class="hist">Última vez (${esc(shortDate(e.prevDate))}): ${esc(e.prev.map(F.fmtSet).join(', '))}</p>` : ''}
+      <div class="st h${cls}"><span>Serie</span><span>Anterior</span>${e.kg ? '<span>Kg</span>' : ''}<span>${e.secs ? 'Seg' : 'Reps'}</span><span></span></div>${sets}
+      <div class="btns" style="margin-top:8px"><button type="button" class="addset" data-a="addset" data-i="${i}">+ Añadir serie</button>${e.sets.length > 1 ? `<button type="button" class="link" data-a="delset" data-i="${i}">Quitar la última</button>` : ''}</div></div>`;
+  }).join('');
+  const done = w.ex.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0), total = w.ex.reduce((n, e) => n + e.sets.length, 0);
+  const add = w.adding ? `<div class="card"><label class="f">Nombre del ejercicio<input id="exname" autocomplete="off"></label><div class="btns"><button class="btn pri" type="button" data-a="addexok">Añadir</button><button class="btn" type="button" data-a="addexno">Cancelar</button></div></div>`
+    : `<button class="btn" type="button" data-a="addex">+ Añadir ejercicio</button>`;
+  const sheet = !w.finishing ? '' : `<div class="card sheet" id="wsheet"><h3>Terminar entreno</h3><p class="kind">${done} de ${total} series marcadas. Las que no estén marcadas no se guardan.</p>
+    <div class="q"><div class="lbl">Esfuerzo de la sesión (RPE)</div><div class="seg s5" role="group" aria-label="Esfuerzo">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-a="rpe" data-n="${n}" aria-pressed="${w.rpe == n}">${n}</button>`).join('')}</div>
+    <p class="kind">6: te sobraban unas 4 repeticiones · 8: te sobraban 2 · 10: no podías más</p></div>
+    <label class="f">Minutos<input data-g="mins" inputmode="numeric" value="${esc(w.mins)}"></label>
+    <label class="f">Notas (opcional)<textarea data-g="notes" rows="2">${esc(w.notes)}</textarea></label>
+    <div class="btns"><button class="btn pri" type="button" data-a="save">Guardar entreno</button><button class="btn" type="button" data-a="resume">Seguir entrenando</button></div>
+    <div class="msg" id="wmsg" role="status"></div></div>`;
+  return `<div class="wbar"><div class="dur"><b id="wdur">${w.started ? clock((Date.now() - w.started) / 1000) : esc(whenTxt(w.date).replace(/^./, c => c.toUpperCase()))}</b><span>${w.started ? 'Duración' : (w.editing ? 'Editando' : 'Registrando')} · ${esc(w.name)}</span></div>
+    <button class="btn go" type="button" data-a="finish">${w.editing ? 'Guardar' : 'Terminar'}</button></div>
+    ${rows}<div class="wfoot">${add}<button class="link" type="button" data-a="discard">${w.editing ? 'Cancelar la edición' : 'Descartar entreno'}</button></div>${sheet}`;
+}
+
+function startRest(w, secs) { w.restEnd = Date.now() + secs * 1000; w.restTotal = secs; }
+function tick() {
+  const w = WK.get(), bar = $('rest');
+  if (w && w.started && $('wdur')) $('wdur').textContent = clock((Date.now() - w.started) / 1000);
+  if (!w || !w.restEnd) { bar.hidden = true; return; }
+  const left = (w.restEnd - Date.now()) / 1000;
+  if (left < -4) { w.restEnd = null; WK.set(w); bar.hidden = true; return; }
+  bar.hidden = false; bar.classList.toggle('end', left <= 0);
+  const html = left > 0 ? `<b>${clock(left)}</b><span class="rl">Descanso</span><button type="button" data-r="-15">−15</button><button type="button" data-r="15">+15</button><button type="button" data-r="0">Saltar</button>`
+    : `<b>¡Ya!</b><span class="rl">Descanso terminado: siguiente serie</span>`;
+  if (bar.dataset.h !== html) { bar.innerHTML = html; bar.dataset.h = html; }
+}
+setInterval(tick, 1000);
+$('rest').addEventListener('click', e => {
+  const b = e.target.closest('[data-r]'), w = WK.get(); if (!b || !w || !w.restEnd) return;
+  const d = +b.dataset.r;
+  if (d === 0) w.restEnd = null; else w.restEnd += d * 1000;
+  WK.set(w); tick();
+});
+
+$('fz').addEventListener('input', e => {
+  const t = e.target, w = WK.get(); if (!w) return;
+  if (t.dataset.f) { const r = t.closest('.st'); w.ex[+r.dataset.i].sets[+r.dataset.j][t.dataset.f] = t.value; }
+  else if (t.dataset.g) w[t.dataset.g] = t.value;
+  WK.set(w);
+});
+$('fz').addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  const a = b.dataset.a;
+  if (a === 'day') { fzDay = b.dataset.d; renderFz(); return; }
+  if (a === 'start') { WK.set(newWorkout(fzDay, fzSession(fzDay), null)); renderFz(); window.scrollTo(0, 0); renderTiles(); return; }
+  if (a === 'edit') { const log = logOf(fzDay); WK.set(newWorkout(fzDay, fzSession(fzDay) || { id: log.session, name: log.name, type: 'WeightTraining', notes: '' }, log)); renderFz(); window.scrollTo(0, 0); return; }
+  const w = WK.get(); if (!w) return;
+  if (a === 'check') {
+    const r = b.closest('.st'), ex = w.ex[+r.dataset.i], s = ex.sets[+r.dataset.j];
+    if (!s.done) for (const inp of r.querySelectorAll('input')) if (!inp.value && inp.placeholder) { inp.value = inp.placeholder; s[inp.dataset.f] = inp.placeholder; }
+    const val = ex.secs ? s.secs : s.reps;
+    if (!s.done && !val) { r.querySelector(`input[data-f=${ex.secs ? 'secs' : 'reps'}]`).focus(); return; }
+    s.done = !s.done; r.classList.toggle('done', s.done); b.setAttribute('aria-pressed', s.done);
+    if (s.done) startRest(w, ex.kg ? 120 : 60);
+    WK.set(w); tick(); return;
   }
-  const v = dr.v || {}, ex = F.exercisesFor(sess), last = F.lastByExercise(D.logs || [], fzDay);
-  const prev = k => (log ? log.ex.find(e => e.k === k) : null);
-  const val = (name, def) => esc(v[name] ?? def ?? '');
-  const rpe = v.rpe ?? log?.rpe;
-  box.innerHTML = `<form class="card fz" id="fzf" autocomplete="off"><p class="lab">Registrar fuerza</p><h3>${esc(sess.name)}</h3>
-    <div class="q"><div class="lbl">Día</div><div class="seg s3" role="group" aria-label="Día">${fzDays().map((d, i) => `<button type="button" data-day="${d}" aria-pressed="${d === fzDay}">${['Hoy', 'Ayer', 'Anteayer'][i]}</button>`).join('')}</div></div>
-    ${ex.map((e, i) => {
-      const p = prev(e.k), l = last[e.k];
-      return `<div class="ex"><b>${esc(e.n)}</b><span class="pl">Plan: ${esc([e.sr, e.hint].filter(Boolean).join(' · '))}</span>
-        ${l ? `<span class="last">Última vez (${esc(shortDate(l.date))}): ${esc(fmtSr(l.sr, l.kg))}</span>` : ''}
-        <div class="exi"><label>Series × reps<input name="sr${i}" value="${val('sr' + i, p ? p.sr : e.sr)}"></label>
-        ${e.kg ? `<label>Kg (serie más pesada)<input name="kg${i}" inputmode="decimal" placeholder="${esc(l && l.kg != null ? String(l.kg).replace('.', ',') : '')}" value="${val('kg' + i, p && p.kg != null ? String(p.kg).replace('.', ',') : '')}"></label>` : '<span></span>'}</div></div>`;
-    }).join('')}
-    <div class="q"><div class="lbl">Esfuerzo de la sesión (RPE)</div><div class="seg s5" role="group" aria-label="Esfuerzo">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-rpe="${n}" aria-pressed="${rpe == n}">${n}</button>`).join('')}</div>
-      <p class="kind">6: te sobraban unas 4 repeticiones · 8: te sobraban 2 · 10: no podías más</p></div>
-    <label class="f">Minutos<input name="mins" inputmode="numeric" value="${val('mins', log ? log.mins : sess.mins)}"></label>
-    <label class="f">Notas (opcional)<textarea name="notes" rows="2">${val('notes', log ? log.notes : '')}</textarea></label>
-    <div class="btns"><button class="btn pri" type="submit" id="fzsave">${log ? 'Guardar cambios' : 'Guardar en intervals'}</button><button class="btn" type="button" id="fzcancel">Cancelar</button></div>
-    <div class="msg" id="fzmsg" role="status"></div></form>`;
-  const f = $('fzf'), keep = patch => { const d = fzDraft() || { date: fzDay, v: {} }; d.v = { ...d.v, ...patch }; store.set('fzDraft', d); };
-  f.addEventListener('input', e => { if (e.target.name) keep({ [e.target.name]: e.target.value }); });
-  f.addEventListener('click', e => {
-    const b = e.target.closest('button[data-rpe],button[data-day]'); if (!b) return;
-    if (b.dataset.rpe) { keep({ rpe: +b.dataset.rpe }); for (const x of f.querySelectorAll('[data-rpe]')) x.setAttribute('aria-pressed', x === b); }
-    else if (b.dataset.day !== fzDay) { fzDay = b.dataset.day; store.set('fzDraft', { date: fzDay, v: {} }); renderFz(); }
-  });
-  $('fzcancel').addEventListener('click', () => { store.del('fzDraft'); renderFz(); });
-  f.addEventListener('submit', async e => {
-    e.preventDefault();
-    const d = fzDraft() || { v: {} }, r = d.v.rpe ?? log?.rpe, mins = parseInt(f.mins.value, 10);
-    if (!r) { $('fzmsg').textContent = 'Marca el esfuerzo de la sesión.'; return; }
-    if (!(mins > 0)) { $('fzmsg').textContent = 'Indica los minutos.'; return; }
-    const num = s => { const n = parseFloat(String(s).replace(',', '.')); return Number.isFinite(n) ? n : null; };
-    const out = ex.map((x, i) => ({ k: x.k, n: x.n, sr: (f['sr' + i]?.value || '').trim().replace(/(\d)\s*[xX*]\s*(\d)/g, '$1×$2'), kg: f['kg' + i] ? num(f['kg' + i].value) : null }))
-      .filter(x => x.sr || x.kg != null);
-    const b = $('fzsave'); b.disabled = true; $('fzmsg').textContent = 'Guardando…';
-    try {
-      await F.saveLog(C, { date: fzDay, name: sess.name, session: sess.id, ex: out, rpe: r, mins, notes: f.notes.value.trim() }, D.activities);
-      store.del('fzDraft'); await load({ sync: false });
-    } catch (err) { $('fzmsg').textContent = 'No se pudo guardar. Comprueba la conexión; lo escrito no se pierde.'; b.disabled = false; }
-  });
+  if (a === 'addset') { const ex = w.ex[+b.dataset.i], l = ex.sets[ex.sets.length - 1]; ex.sets.push({ kg: l ? l.kg : '', reps: '', secs: '', done: false }); }
+  else if (a === 'delset') w.ex[+b.dataset.i].sets.pop();
+  else if (a === 'addex') w.adding = true;
+  else if (a === 'addexno') w.adding = false;
+  else if (a === 'addexok') {
+    const n = ($('exname').value || '').trim(); if (!n) return;
+    const k = F.exKey(n), last = F.lastByExercise(D.logs || [], w.date)[k];
+    w.ex.push({ k, n: n.charAt(0).toUpperCase() + n.slice(1), hint: '', plan: '', kg: true, secs: false, preps: null, psecs: null, prev: last ? last.sets : [], prevDate: last ? last.date : null, sets: [0, 1, 2].map(() => ({ kg: '', reps: '', secs: '', done: false })) });
+    w.adding = false;
+  }
+  else if (a === 'finish') { w.finishing = true; if (!w.mins) w.mins = w.started ? Math.max(1, Math.round((Date.now() - w.started) / 60000)) : (fzSession(w.date) || {}).mins || 50; }
+  else if (a === 'resume') w.finishing = false;
+  else if (a === 'rpe') { w.rpe = +b.dataset.n; for (const x of $('fz').querySelectorAll('[data-a=rpe]')) x.setAttribute('aria-pressed', x === b); WK.set(w); return; }
+  else if (a === 'discard') {
+    if (!confirm(w.editing ? '¿Cancelar la edición? Los cambios no se guardan.' : '¿Descartar el entreno? Se pierde lo apuntado.')) return;
+    WK.del(); renderFz(); tick(); renderTiles(); return;
+  }
+  else if (a === 'save') { await saveWorkout(w, b); return; }
+  WK.set(w); renderFz();
+  if (a === 'finish') $('wsheet').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (a === 'addex') $('exname').focus();
+});
+
+async function saveWorkout(w, b) {
+  const msg = $('wmsg'), mins = parseInt(w.mins, 10);
+  if (!w.rpe) { msg.textContent = 'Marca el esfuerzo de la sesión.'; return; }
+  if (!(mins > 0)) { msg.textContent = 'Indica los minutos.'; return; }
+  const ex = w.ex.map(e => {
+    const sets = e.sets.filter(s => s.done).map(s => e.secs ? { secs: num(s.secs) } : { kg: e.kg ? num(s.kg) : null, reps: num(s.reps) });
+    return { k: e.k, n: e.n, sets, ...F.summarize(sets) };
+  }).filter(e => e.sets.length);
+  if (!ex.length) { msg.textContent = 'No hay ninguna serie marcada con ✓.'; return; }
+  b.disabled = true; msg.textContent = 'Guardando…';
+  try {
+    await F.saveLog(C, { date: w.date, name: w.name, session: w.session, ex, rpe: w.rpe, mins, notes: (w.notes || '').trim() }, D.activities);
+    WK.del(); tick(); await load({ sync: false });
+  } catch (err) { msg.textContent = 'No se pudo guardar. Comprueba la conexión: lo apuntado no se pierde.'; b.disabled = false; }
+}
+
+// ---------------------------------------------------------------- panel de inicio y navegación
+const VIEWS = { estado: 'Estado', hoy: 'Sesión de hoy', fuerza: 'Fuerza', revision: 'Revisión semanal', semana: 'Tu semana', tendencias: 'Tendencias', guia: 'Cómo funciona', ajustes: 'Ajustes' };
+let view = 'home', dateTxt = 'Entrenador', shown = false;
+const hashView = () => { const h = location.hash.slice(1); return h === 'ci' ? 'estado' : (VIEWS[h] ? h : 'home'); };
+function setTitle() { $('today').textContent = view === 'home' ? dateTxt : VIEWS[view]; }
+function show(v) {
+  if (!VIEWS[v]) v = 'home';
+  view = v; document.body.dataset.view = v;
+  for (const s of document.querySelectorAll('.view')) s.hidden = s.dataset.v !== v;
+  $('tiles').hidden = v !== 'home'; $('back').hidden = v === 'home';
+  setTitle(); window.scrollTo(0, 0);
+  if (v === 'tendencias') renderCharts();
+  if (v === 'fuerza' && D) renderFz();
+}
+function go(v) {
+  if (v === view) { window.scrollTo(0, 0); return; }
+  history.pushState({ v, pushed: true }, '', location.pathname + location.search + (v === 'home' ? '' : '#' + v));
+  show(v);
+}
+$('back').addEventListener('click', () => {
+  if (history.state && history.state.pushed) history.back();
+  else { history.replaceState({ v: 'home' }, '', location.pathname + location.search); show('home'); }
+});
+window.addEventListener('popstate', () => show(hashView()));
+$('tiles').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+
+const dec = n => String(Math.round(n * 10) / 10).replace('.', ',');
+function renderTiles() {
+  if (!D || !R) return;
+  const I = todayInfo(), t = (v, label, val, sub, o = {}) => `<button type="button" class="tile${o.cls ? ' ' + o.cls : ''}" data-go="${v}"><span class="tl">${esc(label)}</span><span class="tv">${esc(val)}</span><span class="ts">${esc(sub)}</span>${o.badge ? `<span class="badge${o.ok ? ' ok' : ''}">${esc(o.badge)}</span>` : ''}</button>`;
+  const s = I.session, alt = I.variants[I.level];
+  const hoy = t('hoy', 'Hoy', s ? s.name : 'Sin sesión', s ? [TYPE[s.type] || s.type, s.mins ? s.mins + ' min' : '', s.km ? '≈' + s.km + ' km' : ''].filter(Boolean).join(' · ') : 'Día libre',
+    { cls: 'wide', badge: I.doneSame ? 'Hecho ✓' : I.st.changed ? 'Ajustada' : (I.level !== 'verde' && alt && !I.doneSame) ? 'Propuesta' : '', ok: I.doneSame });
+  const est = t('estado', 'Estado', LV[I.level].n, I.cp == null ? 'Check-in pendiente' : I.pain ? 'Con molestia' : 'Check-in hecho ✓', { cls: 'lvl', badge: I.cp == null ? 'Pendiente' : '' });
+  const w = WK.get(), lt = logOf(T);
+  let nx = null; for (let k = 1; k <= 7 && !nx; k++) { const d = E.addDays(T, k); if (isStr(curOf(d))) nx = d; }
+  const fz = w ? t('fuerza', 'Fuerza', 'En curso', `${w.ex.reduce((n, e) => n + e.sets.filter(x => x.done).length, 0)} series hechas`, { badge: 'Entrenando', cls: 'alert' })
+    : lt ? t('fuerza', 'Fuerza', 'Registrada', `${lt.name}`, { badge: '✓', ok: true })
+    : isStr(curOf(T)) ? t('fuerza', 'Fuerza', 'Toca hoy', curOf(T).name, { badge: 'Hoy' })
+    : isStr(curOf(E.addDays(T, -1))) && !logOf(E.addDays(T, -1)) ? t('fuerza', 'Fuerza', 'Sin registrar', `La de ayer: ${curOf(E.addDays(T, -1)).name}`, { badge: 'Ayer', cls: 'alert' })
+    : t('fuerza', 'Fuerza', 'Entrenar', nx ? `Próxima: ${E.DOW[E.parse(nx).getDay()]} ${E.parse(nx).getDate()}` : 'Registrar una sesión');
+  const rv = (D.reviews || []).filter(v => E.addDays(v.r.week_start, 6) >= T).sort((a, b) => a.r.week_start < b.r.week_start ? 1 : -1)[0];
+  const rev = !rv ? t('revision', 'Revisión', 'Domingo', 'Claude la prepara a las 18:30')
+    : rv.r.status === 'pending' ? t('revision', 'Revisión', 'Por decidir', rv.r.title, { badge: 'Nueva', cls: 'alert' })
+    : t('revision', 'Revisión', rv.r.status === 'accepted' ? 'Aceptada' : 'Descartada', rv.r.title);
+  const k = V.week, tr = V.trend, last = key => tr.map(x => x[key]).filter(x => x != null).pop();
+  $('tiles').innerHTML = hoy + est + fz + rev
+    + t('semana', 'Semana', `${dec(k.run_km_done)}/${dec(k.run_km_plan)} km`, `Fuerza ${k.strength_done}/${k.strength_plan} · ${dec(k.hours_done)}/${dec(k.hours_plan)} h`)
+    + t('tendencias', 'Tendencias', `${last('rhr') ?? '—'} ppm`, `FC en reposo · sueño ${last('sleep') != null ? dec(last('sleep')) + ' h' : '—'}`)
+    + t('guia', 'Guía', 'Cómo funciona', 'Semáforo, revisión y fuerza')
+    + t('ajustes', 'Ajustes', 'Avisos y clave', 'Aviso diario, intervals.icu');
 }
 
 function renderCI() {
@@ -282,7 +426,7 @@ function renderWeek() {
     return `<div class="day${isT ? ' today' : ''}"><div class="d">${esc(d.dow)} ${esc(d.day)}${isT ? ' · hoy' : ''}</div><div class="t">${esc(s ? s.name : 'Libre')}</div><div class="s">${esc(s ? (TYPE[s.type] || '') + (s.mins ? ' · ' + s.mins + "'" : '') : '')}</div>${tag}</div>`;
   }).join('');
   const t = $('days').querySelector('.today'); if (t) $('days').scrollLeft = t.offsetLeft - $('days').offsetLeft - 8;
-  const w = V.week, row = (n, d, p, u) => { const pc = p ? Math.min(100, Math.round(d / p * 100)) : 0; return `<div class="bar"><div class="h"><span>${n}</span><b>${esc(d)} / ${esc(p)} ${u}</b></div><div class="tr"><div class="fi" style="width:${pc}%"></div></div></div>`; };
+  const w = V.week, row = (n, d, p, u) => { const pc = p ? Math.min(100, Math.round(d / p * 100)) : 0; return `<div class="bar"><div class="h"><span>${n}</span><b>${esc(String(d).replace('.', ','))} / ${esc(String(p).replace('.', ','))} ${u}</b></div><div class="tr"><div class="fi" style="width:${pc}%"></div></div></div>`; };
   $('wk').innerHTML = row('Carrera esta semana', w.run_km_done, w.run_km_plan, 'km') + row('Horas de entrenamiento', w.hours_done, w.hours_plan, 'h') + row('Sesiones de fuerza', w.strength_done, w.strength_plan, '');
 }
 
@@ -326,7 +470,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-16a';
+const APP_VERSION = '2026-12-17a';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {
@@ -344,12 +488,12 @@ const VAPID = 'BFHPRI-usV65NQ13QPsAJ8At_wvCn92E6hfsWZ3g1KEO5b8RBVB26cjtfoj4qfCR5
 const b64uBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
 const swReg = 'serviceWorker' in navigator ? navigator.serviceWorker.register('sw.js').catch(() => null) : Promise.resolve(null);
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
-  if (e.data === 'checkin') { if (C) load(); goCheckin(); }
-  if (e.data === 'top') { if (C) load(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  const m = e.data && e.data.go != null ? e.data.go : e.data === 'checkin' ? 'estado' : e.data === 'top' ? 'home' : null;
+  if (m == null) return;
+  if (C) load();
+  go(m === 'ci' ? 'estado' : (VIEWS[m] ? m : 'home'));
 });
-
-function goCheckin() { $('ci').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-$('pushgo').addEventListener('click', () => { $('ajustes').open = true; $('push').scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+$('pushgo').addEventListener('click', () => go('ajustes'));
 
 async function renderPush() {
   const box = $('push');
@@ -399,6 +543,7 @@ async function pushOn() {
 }
 
 function start() {
+  store.del('fzDraft');   // borrador del registro antiguo
   const aid = store.get('aid', ''), key = store.get('key', '');
   if (!aid || !key) {
     $('setup').hidden = false; $('main').hidden = true; $('refresh').hidden = true;

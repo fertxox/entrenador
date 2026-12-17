@@ -27,7 +27,7 @@ self.addEventListener('notificationclick', e => {
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const w of wins) {
-      if (w.url.startsWith(self.registration.scope)) { w.postMessage(url.endsWith('#ci') ? 'checkin' : 'top'); return w.focus(); }
+      if (w.url.startsWith(self.registration.scope)) { w.postMessage({ go: new URL(url).hash.slice(1) }); return w.focus(); }
     }
     return self.clients.openWindow(url);
   })());

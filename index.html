@@ -67,8 +67,7 @@ pre{background:var(--bg);border-radius:8px;padding:10px;overflow-x:auto;font-siz
 .push{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.push:empty{display:none}
 .pushhint{margin:10px 0 0;color:var(--mute)}.pushhint .link{padding:0;min-height:0;color:var(--ink)}.ver{color:var(--mute);font-size:13px;margin:14px 0 0}.push p{margin:0 0 8px}.push .lab{font-weight:600}
 .push textarea{display:block;width:100%;margin-top:6px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:13px/1.4 ui-monospace,monospace;resize:none}
-.days{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
-.day{flex:none;scroll-snap-align:start;width:120px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.day{background:var(--card);border:1px solid var(--line);border-radius:12px}
 .day.today{border:3px solid var(--lvl)}
 .day .d{font-size:13px;color:var(--mute);font-weight:600}
 .day .t{font-weight:600;font-size:14px;margin-top:4px;line-height:1.25}
@@ -86,11 +85,6 @@ pre{background:var(--bg);border-radius:8px;padding:10px;overflow-x:auto;font-siz
 table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
 .warn{background:var(--a);color:#111;border-radius:10px;padding:10px 12px;margin-top:12px;font-weight:500}
 .err{background:var(--r);color:#fff;border-radius:10px;padding:10px 12px;margin-top:12px}
-#fz:empty{display:none}.fz{margin-top:14px;border:3px solid var(--ink)}.fz .lab{font-weight:600;margin:0;color:var(--mute)}.fz h3{font-size:26px;margin:4px 0 6px}.fz p{margin:6px 0 0}
-.fz ul{list-style:none;padding:0;margin:8px 0}.fz li{padding:4px 0;border-bottom:1px solid var(--line)}.fz li b{margin-right:6px}
-.ex{padding:12px 0;border-bottom:1px solid var(--line)}.ex b{display:block;font-size:17px}.ex .pl,.ex .last{display:block;font-size:14px;color:var(--mute)}.ex .last{color:var(--ink);font-weight:500}
-.exi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}.exi label{font-size:13px;font-weight:600;color:var(--mute)}
-.exi input{display:block;width:100%;margin-top:3px;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:17px}
 .seg.s3{grid-template-columns:repeat(3,minmax(0,1fr))}.seg.s5{grid-template-columns:repeat(5,minmax(0,1fr))}
 #review:empty{display:none}#review{padding-top:22px}
 .rev{border:3px solid var(--ink)}.rev .lab{font-weight:600;margin:0;color:var(--mute)}.rev h3{font-size:26px;margin:4px 0 8px}
@@ -103,6 +97,56 @@ label.f{display:block;font-weight:600;margin-top:12px}
 label.f textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;resize:vertical}
 label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:16px}
 .foot{color:var(--mute);font-size:14px;padding:24px 0 calc(40px + env(safe-area-inset-bottom))}
+/* ---------- panel de inicio y vistas ---------- */
+.top .ttl{font-weight:600;font-size:15px;flex:1}
+.back{background:rgba(0,0,0,.18);color:var(--on);border:0;border-radius:10px;min-height:44px;padding:0 14px;font-weight:600;font-size:15px}
+body:not([data-view=home]):not([data-view=estado]) .verdict{display:none}
+body:not([data-view=home]):not([data-view=estado]) header.hero{padding-bottom:12px}
+body:not([data-view=home]) .top .ttl{font-family:"Barlow Condensed";font-size:24px;font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:18px 0 4px}
+.tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:132px;padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-align:left;font:inherit;cursor:pointer}
+.tile:active{transform:scale(.98)}
+.tile .tl{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.tile .tv{font-family:"Barlow Condensed";font-weight:700;font-size:26px;line-height:1.05}
+.tile .ts{font-size:14px;color:var(--mute);line-height:1.3}
+.tile.wide{grid-column:span 2;min-height:0}
+.tile.lvl{background:var(--lvl);color:var(--on);border-color:transparent}.tile.lvl .tl,.tile.lvl .ts{color:var(--on);opacity:.9}
+.tile .badge{position:absolute;top:12px;right:12px;font-size:12px;font-weight:700;border-radius:999px;padding:2px 8px;background:var(--a);color:#111}
+.tile .badge.ok{background:var(--v);color:#fff}
+.tile.alert{border:3px solid var(--a)}
+.view{padding:18px 0 4px}.view>.card+.card,.view>.card+details,.view>details+.card{margin-top:12px}
+.view .chips{margin:0 0 18px}.view .chip{background:var(--card);border:1px solid var(--line)}
+.view .card h3{font-size:24px;margin:2px 0 6px}
+.guide ol,.guide ul{padding-left:20px}.guide li{margin:6px 0}.guide h3{font-size:22px}
+.days{display:grid;gap:8px;margin-top:12px}
+.day{display:grid;grid-template-columns:72px minmax(0,1fr);column-gap:10px;width:auto;padding:10px 12px}
+.day .d{grid-row:span 4;margin:0}.day .t{margin:0}.day .tag{justify-self:start}
+/* ---------- entreno de fuerza (estilo Hevy) ---------- */
+.wbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line)}
+.wbar .dur{flex:1}.wbar .dur b{display:block;font-family:"Barlow Condensed";font-size:26px;line-height:1}.wbar .dur span{font-size:13px;color:var(--mute)}
+.btn.go{background:var(--v);border-color:var(--v);color:#fff}
+.wx{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px}
+.wx h3{font-size:22px;color:var(--ink)}.wx .pl{font-size:14px;color:var(--mute);margin:2px 0 0}
+.wx .hist{font-size:14px;margin:2px 0 0}
+.st{display:grid;grid-template-columns:30px minmax(0,1fr) 66px 58px 46px;gap:6px;align-items:center;margin-top:6px}
+.st.h{font-size:12px;font-weight:700;color:var(--mute);text-transform:uppercase;margin-top:10px}
+.st.nokg{grid-template-columns:30px minmax(0,1fr) 66px 46px}
+.st .n{font-weight:700;text-align:center}.st .pv{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st input{width:100%;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:17px;text-align:center;padding:0 4px}
+.st input::placeholder{color:var(--mute);opacity:.7}
+.ck{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--mute);font-size:20px;font-weight:700}
+.st.done{background:color-mix(in srgb,var(--v) 18%,transparent);border-radius:10px}
+.st.done .ck{background:var(--v);border-color:var(--v);color:#fff}
+.addset{width:100%;margin-top:10px;min-height:42px;border-radius:10px;border:0;background:var(--bg);color:var(--ink);font-weight:600}
+.wfoot{display:grid;gap:10px;margin:16px 0 96px}
+.sheet{border:3px solid var(--ink)}
+.rest{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--ink);color:var(--bg);padding:12px max(16px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px}
+.rest b{font-family:"Barlow Condensed";font-size:30px;line-height:1;min-width:70px}.rest .rl{flex:1;font-size:14px}
+.rest button{min-height:44px;border-radius:10px;border:1px solid var(--bg);background:transparent;color:var(--bg);font-weight:600;padding:0 10px}
+.rest.end{background:var(--v);color:#fff}
+.sumw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.sumw div{background:var(--bg);border-radius:10px;padding:8px 10px}.sumw b{display:block;font-family:"Barlow Condensed";font-size:22px}.sumw span{font-size:13px;color:var(--mute)}
+.wlist{list-style:none;padding:0;margin:8px 0 0}.wlist li{padding:8px 0;border-top:1px solid var(--line)}.wlist li b{display:block}.wlist li span{font-size:14px;color:var(--mute)}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -110,12 +154,15 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
 <body>
 <header class="hero">
   <div class="wrap">
-    <div class="top"><span id="today">Entrenador</span><button class="refresh" id="refresh" hidden>Actualizar</button></div>
+    <div class="top">
+      <button class="back" id="back" type="button" hidden aria-label="Volver al inicio">‹ Inicio</button>
+      <span id="today" class="ttl">Entrenador</span>
+      <button class="refresh" id="refresh" hidden>Actualizar</button>
+    </div>
     <div class="verdict">
       <div class="dot"><div><div class="num" id="score">–</div><small>puntos</small></div></div>
       <div><h1 id="lvl">Cargando</h1><p id="lvltxt">Leyendo tus datos de Garmin en intervals.icu…</p></div>
     </div>
-    <div class="chips" id="chips"></div>
   </div>
 </header>
 
@@ -133,14 +180,10 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
   </section>
 
   <div id="main" hidden>
-    <div id="review"></div>
-    <section>
-      <div class="card sess" id="sess"></div>
-      <div id="prop"></div>
-      <div id="fz"></div>
-    </section>
+    <nav class="tiles" id="tiles" aria-label="Secciones"></nav>
 
-    <section>
+    <section class="view" data-v="estado" hidden>
+      <div class="chips" id="chips"></div>
       <h2>¿Cómo te encuentras?</h2>
       <form class="card" id="ci">
         <div id="qs"></div>
@@ -150,14 +193,25 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
       <p class="pushhint" id="pushhint" hidden>¿Quieres un aviso cada mañana para no olvidarte? <button class="link" id="pushgo" type="button">Actívalo en Ajustes</button></p>
     </section>
 
-    <section>
-      <h2>Tu semana</h2>
-      <div class="days" id="days"></div>
-      <div class="card bars" id="wk"></div>
+    <section class="view" data-v="hoy" hidden>
+      <div class="card sess" id="sess"></div>
+      <div id="prop"></div>
     </section>
 
-    <section>
-      <h2>Tendencias (6 semanas)</h2>
+    <section class="view" data-v="fuerza" hidden>
+      <div id="fz"></div>
+    </section>
+
+    <section class="view" data-v="revision" hidden>
+      <div id="review"></div>
+    </section>
+
+    <section class="view" data-v="semana" hidden>
+      <div class="card bars" id="wk"></div>
+      <div class="days" id="days"></div>
+    </section>
+
+    <section class="view" data-v="tendencias" hidden>
       <div class="charts">
         <div class="card chart"><h3>FC en reposo</h3><p id="c1t"></p><svg id="c1"></svg></div>
         <div class="card chart"><h3>Sueño</h3><p id="c2t"></p><svg id="c2"></svg></div>
@@ -166,15 +220,22 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
       </div>
     </section>
 
-    <section>
-      <details class="card"><summary>Fuerza antigua: importar de Hevy</summary>
-        <p>En Hevy: <b>Ajustes → Exportar datos</b>. Elige aquí el CSV y esas sesiones contarán como hechas. Las nuevas, mejor con «Registrar fuerza».</p>
-        <input type="file" id="hevy" accept=".csv,text/csv">
-        <p class="msg" id="hevymsg" role="status"></p>
-      </details>
-    </section>
-    <section>
-      <details class="card"><summary>Cómo decide el semáforo</summary>
+    <section class="view guide" data-v="guia" hidden>
+      <div class="card">
+        <h3>Tu día</h3>
+        <ol>
+          <li><b>Estado</b>: por la mañana rellena el check-in. Con eso y tus datos de Garmin (pulso en reposo, sueño, carga) sale el color del día.</li>
+          <li><b>Hoy</b>: tu sesión. Si el color no es verde, te propone una versión más suave o más exigente; tú decides si la aceptas.</li>
+          <li><b>Fuerza</b>: el día de gimnasio pulsa «Empezar entreno» y marca cada serie como en Hevy.</li>
+          <li>Lo que aceptas va a tu calendario de intervals.icu y llega al reloj al sincronizar.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>Revisión semanal</h3>
+        <p>Cada domingo a las 18:30 Claude revisa tu semana (estado, kilómetros, lo que hiciste y tus cargas de fuerza) y propone la siguiente. A las 20:00 te llega un aviso. Puedes aceptarla, mantener tu plan o deshacerla después.</p>
+      </div>
+      <div class="card">
+        <h3>Cómo decide el semáforo</h3>
         <p>Cada dato suma o resta puntos comparado con tu propia media:</p>
         <ul>
           <li><b>FC en reposo</b> frente a tus últimos 30 días: entre +3 y +5 ppm resta 1; +6 o más resta 2; 2 ppm por debajo suma 0,5.</li>
@@ -184,19 +245,27 @@ label.f input{display:block;width:100%;margin-top:4px;min-height:46px;padding:0 
         </ul>
         <p><b>1,5 o más</b>: verde+ (solo con check-in). <b>Más de −1</b>: verde. <b>Más de −2,5</b>: ámbar. <b>El resto</b>: rojo.</p>
         <p>Si el reloj no mide HRV, el check-in pesa mucho: las sensaciones detectan la fatiga tan bien como los datos objetivos (Saw et al., 2016).</p>
-      </details>
+      </div>
     </section>
-    <section>
-      <details class="card" id="ajustes"><summary>Ajustes</summary>
+
+    <section class="view" data-v="ajustes" hidden>
+      <div class="card">
         <p>Conectado a intervals.icu como <b id="who"></b>.</p>
         <button class="btn" id="logout" type="button">Cambiar o borrar la clave</button>
         <div class="push" id="push"></div>
-        <p class="ver" id="ver"></p>
+      </div>
+      <details class="card"><summary>Fuerza antigua: importar de Hevy</summary>
+        <p>En Hevy: <b>Ajustes → Exportar datos</b>. Elige aquí el CSV y esas sesiones contarán como hechas.</p>
+        <input type="file" id="hevy" accept=".csv,text/csv">
+        <p class="msg" id="hevymsg" role="status"></p>
       </details>
+      <p class="ver" id="ver"></p>
     </section>
-    <p class="foot" id="foot">Los datos vienen de Garmin a través de intervals.icu. Lo que aceptes se escribe en tu calendario al momento y llega al reloj en su siguiente sincronización.</p>
+
+    <p class="foot" id="foot"></p>
   </div>
 </main>
+<div class="rest" id="rest" hidden role="status"></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -48,10 +48,32 @@ export function loadFor(rpe, mins) {
   return Math.round(mins / 60 * IF * IF * 100);
 }
 
-const fmtKg = kg => String(kg).replace('.', ',');
+export const fmtKg = kg => String(kg).replace('.', ',');
+// Una serie en texto: «42,5×8», «×12» (sin peso) o «30"»
+export const fmtSet = s => s.secs != null ? `${s.secs}"` : `${s.kg != null ? fmtKg(s.kg) : ''}×${s.reps ?? ''}`;
+
+// Resumen de un ejercicio a partir de sus series: «3×8» y el peso máximo (lo que lee la revisión)
+export function summarize(sets) {
+  if (!sets.length) return { sr: '', kg: null };
+  if (sets.some(s => s.secs != null)) return { sr: `${sets.length}×${Math.max(...sets.map(s => s.secs || 0))}"`, kg: null };
+  const reps = sets.map(s => s.reps || 0), cnt = {};
+  for (const r of reps) cnt[r] = (cnt[r] || 0) + 1;
+  const mode = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || b - a)[0];
+  const kgs = sets.map(s => s.kg).filter(k => k != null);
+  return { sr: reps.every(r => r === reps[0]) ? `${sets.length}×${mode}` : `${sets.length}×${reps.join('-')}`, kg: kgs.length ? Math.max(...kgs) : null };
+}
+// Series de un registro antiguo (solo «3×8» y kilos)
+export function setsOf(e) {
+  if (Array.isArray(e.sets)) return e.sets;
+  const m = String(e.sr || '').match(/(\d+)×(\d+)("?)/);
+  if (!m) return [];
+  return Array.from({ length: +m[1] }, () => m[3] ? { secs: +m[2] } : { kg: e.kg ?? null, reps: +m[2] });
+}
+export const volume = ex => ex.reduce((v, e) => v + setsOf(e).reduce((s, x) => s + (x.kg || 0) * (x.reps || 0), 0), 0);
+
 export function describe(log) {
-  const lines = [`Esfuerzo (RPE): ${log.rpe}/10 · ${log.mins} min`];
-  for (const e of log.ex) if (e.sr || e.kg != null) lines.push(`• ${e.n}: ${[e.sr, e.kg != null ? fmtKg(e.kg) + ' kg' : ''].filter(Boolean).join(' · ')}`);
+  const lines = [`Esfuerzo (RPE): ${log.rpe}/10 · ${log.mins} min · ${Math.round(volume(log.ex)).toLocaleString('es-ES')} kg de volumen`];
+  for (const e of log.ex) { const s = setsOf(e); if (s.length) lines.push(`• ${e.n}: ${s.map(fmtSet).join(', ')}`); }
   if (log.notes) lines.push('', 'Notas: ' + log.notes);
   return lines.join('\n') + MARK + JSON.stringify({ v: 1, session: log.session, ex: log.ex, rpe: log.rpe, notes: log.notes || '' });
 }
@@ -70,7 +92,7 @@ export const logsFrom = acts => acts.map(fromActivity).filter(Boolean).sort((a, 
 // Lo último registrado de cada ejercicio antes de una fecha: { clave: { date, sr, kg } }
 export function lastByExercise(logs, before) {
   const out = {};
-  for (const l of logs) if (l.date < before) for (const e of l.ex) if (!out[e.k] && (e.sr || e.kg != null)) out[e.k] = { date: l.date, sr: e.sr, kg: e.kg };
+  for (const l of logs) if (l.date < before) for (const e of l.ex) if (!out[e.k] && setsOf(e).length) out[e.k] = { date: l.date, sr: e.sr, kg: e.kg, sets: setsOf(e) };
   return out;
 }
 

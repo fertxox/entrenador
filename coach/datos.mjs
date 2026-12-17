@@ -2,7 +2,7 @@
 import * as E from '../engine.js';
 import { S, CAL } from '../plan.js';
 import { LIMITS } from '../review.js';
-import { logsFrom } from '../fuerza.js';
+import { logsFrom, setsOf, fmtSet } from '../fuerza.js';
 import { connect, hoyMadrid, proximoLunes, arg, actividad, kmReferencia, revisiones } from './lib.mjs';
 
 const c = connect();
@@ -61,7 +61,7 @@ for (let k = 0; k < 14; k++) {
 
 // Fuerza registrada en la app (cargas por ejercicio)
 const logs = logsFrom(actsRaw).reverse();
-const fuerza = logs.map(l => ({ fecha: l.date, sesion: l.name, rpe: l.rpe, min: l.mins, ejercicios: l.ex.map(e => ({ ejercicio: e.n, series_reps: e.sr, kg: e.kg })), notas: l.notes || null }));
+const fuerza = logs.map(l => ({ fecha: l.date, sesion: l.name, rpe: l.rpe, min: l.mins, ejercicios: l.ex.map(e => ({ ejercicio: e.n, series_reps: e.sr, kg: e.kg, series: setsOf(e).map(fmtSet) })), notas: l.notes || null }));
 const prog = {};
 for (const l of logs) for (const e of l.ex) (prog[e.k] ||= { ejercicio: e.n, sesiones: [] }).sesiones.push({ fecha: l.date, series_reps: e.sr, kg: e.kg, rpe_sesion: l.rpe });
 const progresion = Object.values(prog);
