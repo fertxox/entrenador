@@ -49,15 +49,18 @@ jobs:
           SUB: ${{ secrets.PUSH_SUB }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
           VAPID_PUBLIC: BFHPRI-usV65NQ13QPsAJ8At_wvCn92E6hfsWZ3g1KEO5b8RBVB26cjtfoj4qfCR5m5HcvkQg23X_4A2_smTnSc
-          BODY: ${{ inputs.body || (steps.when.outputs.kind == 'revision' && 'Tu revisión semanal está lista: mira la propuesta para la semana que viene.') || '¿Qué tal has dormido? Rellena el estado de hoy.' }}
-          URL: ${{ steps.when.outputs.kind == 'revision' && './' || './#ci' }}
+          BODY_IN: ${{ inputs.body }}
+          KIND: ${{ steps.when.outputs.kind }}
         run: |
           node -e '
             const wp = require("web-push");
             if (!process.env.SUB) { console.log("::error::Falta el secreto PUSH_SUB (activa el aviso en la app y guarda el código)."); process.exit(1); }
             const sub = JSON.parse(process.env.SUB);
+            const rev = process.env.KIND === "revision";
+            const body = process.env.BODY_IN || (rev ? "Tu revisión semanal está lista. Mira la propuesta para la semana que viene." : "¿Qué tal has dormido? Rellena el estado de hoy.");
+            const url = rev ? "./#revision" : "./#estado";
             wp.setVapidDetails("https://fertxox.github.io/entrenador/", process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
-            wp.sendNotification(sub, JSON.stringify({ title: "Entrenador", body: process.env.BODY, url: process.env.URL, tag: process.env.URL === "./" ? "revision" : "checkin" }), { TTL: 4 * 3600, urgency: "high" })
+            wp.sendNotification(sub, JSON.stringify({ title: "Entrenador", body, url, tag: rev ? "revision" : "checkin" }), { TTL: 4 * 3600, urgency: "high" })
               .then(r => console.log("Enviado:", r.statusCode))
               .catch(e => {
                 console.log("Error", e.statusCode, e.body);
