@@ -1,7 +1,7 @@
 // Motor del entrenador: habla con intervals.icu, calcula el semáforo y gestiona el calendario.
 // Funciona igual en el navegador y en Node (para pruebas).
 import { S, CAL, VARIANTS, WHY } from './plan.js';
-import { sessionFor, fromNote, toNote, isReviewEvent } from './review.js';
+import { sessionFor, fromNote, toNote, isReviewEvent, sameReview, isPeticionEvent, fromPeticion } from './review.js';
 import { logsFrom } from './fuerza.js';
 
 export { S, CAL, WHY };
@@ -54,7 +54,8 @@ export async function loadAll(c, today) {
   ]);
   const reviews = evs.filter(isReviewEvent).map(ev => ({ ev, r: fromNote(ev) })).filter(x => x.r);
   setReviews(reviews.map(x => x.r));
-  return { wellness, activities, events: evs.filter(isDayEvent), reviews, logs: logsFrom(activities) };
+  const peticiones = evs.filter(isPeticionEvent).map(fromPeticion).filter(Boolean).sort((a, b) => a.id < b.id ? 1 : -1);
+  return { wellness, activities, events: evs.filter(isDayEvent), reviews, peticiones, logs: logsFrom(activities) };
 }
 
 // ---------- semáforo ----------
@@ -125,11 +126,13 @@ export function levelFor(score, cp, pain, session) {
 }
 
 // ---------- plan y calendario ----------
-// Las revisiones semanales aceptadas mandan sobre el plan fijo (la más reciente gana).
+// Las revisiones semanales y los ajustes aceptados mandan sobre el plan fijo (el más reciente gana:
+// por semana, y dentro de la misma semana un ajuste pedido después pisa a la revisión del domingo).
 let OVR = {};
+const order = r => r.week_start + (r.ajuste ? '~' + r.ajuste : '');
 export function setReviews(list) {
   OVR = {};
-  for (const r of [...list].filter(r => r.status === 'accepted').sort((a, b) => a.week_start < b.week_start ? -1 : 1))
+  for (const r of [...list].filter(r => r.status === 'accepted').sort((a, b) => order(a) < order(b) ? -1 : 1))
     for (const it of r.days) { const s = sessionFor(it); if (s) OVR[it.date] = s; }
 }
 export const basePlanned = d => (CAL[d] ? S[CAL[d]] : null);
@@ -215,7 +218,7 @@ export async function revert(c, d, events) {
 export async function acceptReview(c, today, r, events, reviews) {
   const nr = { ...r, status: 'accepted', decided: today };
   await c.upsert([toNote(nr)]);
-  setReviews([...reviews.map(x => x.r).filter(x => x.week_start !== r.week_start), nr]);
+  setReviews([...reviews.map(x => x.r).filter(x => !sameReview(x, r)), nr]);
   const up = [], del = [];
   for (const it of r.days) {
     if (it.date < today) continue;
@@ -235,7 +238,7 @@ export async function rejectReview(c, today, r) {
 export async function undoReview(c, today, r, events, reviews) {
   const nr = { ...r, status: 'pending' }; delete nr.decided;
   await c.upsert([toNote(nr)]);
-  setReviews([...reviews.map(x => x.r).filter(x => x.week_start !== r.week_start), nr]);
+  setReviews([...reviews.map(x => x.r).filter(x => !sameReview(x, r)), nr]);
   const up = [], del = [];
   for (const it of r.days) {
     if (it.date < today) continue;

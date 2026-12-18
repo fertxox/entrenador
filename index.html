@@ -196,6 +196,16 @@ header.hero{background:linear-gradient(180deg,var(--lvl) 0%,color-mix(in srgb,va
 .view{animation:fade .28s ease both}
 @keyframes rise{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.ia-form textarea{width:100%;min-height:96px;font:inherit;font-size:17px;padding:12px;border-radius:14px;border:1px solid var(--gline);background:color-mix(in srgb,var(--bg) 70%,transparent);color:var(--ink);resize:vertical}
+.qchips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.qchips button{font:inherit;font-size:14px;padding:7px 12px;border-radius:999px;border:1px solid color-mix(in srgb,#7c5cff 40%,transparent);background:color-mix(in srgb,#7c5cff 14%,transparent);color:var(--ink)}
+.ia-wait{display:flex;gap:12px;align-items:center}
+.spin{width:26px;height:26px;flex:none;border-radius:50%;border:3px solid color-mix(in srgb,#7c5cff 25%,transparent);border-top-color:#7c5cff;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.phist{list-style:none;padding:0;margin:0}.phist li{padding:10px 0;border-top:1px solid var(--gline)}.phist li:first-child{border-top:0}
+.phist .q{font-weight:700}.phist .a{opacity:.85;font-size:15px;margin-top:3px}.phist .d{font-size:13px;opacity:.6}
+.tile.ia{background:radial-gradient(120% 120% at 0% 0%,color-mix(in srgb,#7c5cff 45%,transparent),transparent 60%),radial-gradient(100% 100% at 100% 100%,color-mix(in srgb,#4f8cff 35%,transparent),transparent 60%),var(--glass)}
+.pedido{font-style:italic;opacity:.85}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -251,6 +261,10 @@ header.hero{background:linear-gradient(180deg,var(--lvl) 0%,color-mix(in srgb,va
       <div id="fz"></div>
     </section>
 
+    <section class="view" data-v="ia" hidden>
+      <div id="ia"></div>
+    </section>
+
     <section class="view" data-v="revision" hidden>
       <div id="review"></div>
     </section>
@@ -284,6 +298,10 @@ header.hero{background:linear-gradient(180deg,var(--lvl) 0%,color-mix(in srgb,va
         <p>Cada domingo a las 18:30 Claude revisa tu semana (estado, kilómetros, lo que hiciste y tus cargas de fuerza) y propone la siguiente. A las 20:00 te llega un aviso. Puedes aceptarla, mantener tu plan o deshacerla después.</p>
       </div>
       <div class="card">
+        <h3>Pedir a la IA</h3>
+        <p>Si te cambia la semana (no puedes un día, estás cansado, te vas de viaje), escríbelo en <b>Pedir a la IA</b>. Claude mira tus datos y en unos minutos te deja un ajuste que aceptas o descartas, igual que la revisión del domingo. También puedes preguntarle dudas.</p>
+      </div>
+      <div class="card">
         <h3>Cómo decide el semáforo</h3>
         <p>Cada dato suma o resta puntos comparado con tu propia media:</p>
         <ul>
@@ -303,6 +321,7 @@ header.hero{background:linear-gradient(180deg,var(--lvl) 0%,color-mix(in srgb,va
         <button class="btn" id="logout" type="button">Cambiar o borrar la clave</button>
         <div class="push" id="push"></div>
       </div>
+      <div class="card" id="iacfg"></div>
       <details class="card"><summary>Fuerza antigua: importar de Hevy</summary>
         <p>En Hevy: <b>Ajustes → Exportar datos</b>. Elige aquí el CSV y esas sesiones contarán como hechas.</p>
         <input type="file" id="hevy" accept=".csv,text/csv">

@@ -8,6 +8,11 @@ export const KIND_TYPE = { easy: 'Run', quality: 'Run', long: 'Run', ride: 'Ride
 export const LIMITS = { weekRunKm: 60, longRunMins: 120, rideMins: 300, qualityPerWeek: 2, runKmGrowth: 1.15 };
 const MARK = '\n\n--- datos para la app (no editar) ---\n';
 export const REVIEW_PREFIX = 'coach-review-';
+export const AJUSTE_PREFIX = 'coach-ajuste-';     // ajuste que pide el atleta desde la app (uno por petición)
+export const PETICION_PREFIX = 'coach-peticion-';
+// Identificador de una propuesta: la revisión del domingo es una por semana; los ajustes, uno por petición
+export const keyOf = r => r.ajuste ? `${AJUSTE_PREFIX}${r.week_start}-${r.ajuste}` : REVIEW_PREFIX + r.week_start;
+export const sameReview = (a, b) => keyOf(a) === keyOf(b);
 
 const isoRe = /^\d{4}-\d{2}-\d{2}$/;
 const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
@@ -45,6 +50,8 @@ export function validateReview(r, { prevRunKm = null } = {}) {
   if (!isoRe.test(r.week_start || '') || pd(r.week_start).getDay() !== 1) E.push('week_start debe ser un lunes (AAAA-MM-DD).');
   if (!r.title || r.title.length > 90) E.push('Falta el título o pasa de 90 caracteres.');
   if (!r.summary || r.summary.length > 2500) E.push('Falta el resumen o pasa de 2.500 caracteres.');
+  if (r.ajuste != null && !/^\d{8}-\d{6}$/.test(r.ajuste)) E.push('ajuste debe ser el id de la petición (AAAAMMDD-HHMMSS).');
+  if (r.ajuste != null && (!r.pedido || r.pedido.length > 600)) E.push('Un ajuste lleva en "pedido" lo que pidió el atleta (≤600 caracteres).');
   if (!Array.isArray(r.days) || r.days.length !== 7) { E.push('days debe tener exactamente 7 días (de lunes a domingo).'); return { errors: E, warnings: W }; }
   if (E.length) return { errors: E, warnings: W };
 
@@ -93,8 +100,8 @@ export function validateReview(r, { prevRunKm = null } = {}) {
 // ---------- nota de intervals.icu <-> revisión ----------
 export function toNote(r) {
   return {
-    category: 'NOTE', start_date_local: `${r.week_start}T00:00:00`, external_id: REVIEW_PREFIX + r.week_start,
-    name: r.status === 'accepted' ? `Revisión semanal ✓ · ${r.title}` : r.status === 'rejected' ? `Revisión semanal (descartada) · ${r.title}` : `Revisión semanal · ${r.title}`,
+    category: 'NOTE', start_date_local: `${r.week_start}T00:00:00`, external_id: keyOf(r),
+    name: `${r.ajuste ? 'Ajuste de la IA' : 'Revisión semanal'}${r.status === 'accepted' ? ' ✓' : r.status === 'rejected' ? ' (descartado)' : ''} · ${r.title}`,
     description: r.summary + MARK + JSON.stringify(r),
   };
 }
@@ -103,4 +110,21 @@ export function fromNote(ev) {
   if (i < 0) return null;
   try { const r = JSON.parse(t.slice(i + MARK.length)); return r && r.week_start ? r : null; } catch { return null; }
 }
-export const isReviewEvent = e => (e.external_id || '').startsWith(REVIEW_PREFIX);
+export const isReviewEvent = e => /^coach-(review|ajuste)-/.test(e.external_id || '');
+
+// ---------- peticiones a la IA (nota en intervals; la IA la lee, responde y la marca como hecha) ----------
+export const isPeticionEvent = e => (e.external_id || '').startsWith(PETICION_PREFIX);
+export function peticionNote(p) {
+  const st = p.estado === 'hecha' ? ' ✓' : '';
+  return { category: 'NOTE', start_date_local: `${p.id.slice(0, 4)}-${p.id.slice(4, 6)}-${p.id.slice(6, 8)}T00:00:00`, external_id: PETICION_PREFIX + p.id,
+    name: `Petición a la IA${st} · ${p.texto.slice(0, 50)}`,
+    description: p.texto + (p.respuesta ? '\n\nRespuesta: ' + p.respuesta : '') + MARK + JSON.stringify({ v: 1, ...p }) };
+}
+export function fromPeticion(ev) {
+  const t = ev && ev.description || '', i = t.lastIndexOf(MARK);
+  if (i < 0) return null;
+  try { const p = JSON.parse(t.slice(i + MARK.length)); return p && p.id && p.texto ? { ...p, eventId: ev.id } : null; } catch { return null; }
+}
+// id de petición a partir de una fecha local: AAAAMMDD-HHMMSS
+export const peticionId = (d = new Date()) => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n, i) => String(n).padStart(i ? 2 : 4, '0')).join('')
+  + '-' + [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join('');

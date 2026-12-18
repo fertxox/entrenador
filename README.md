@@ -17,3 +17,9 @@ Al publicar una versión nueva, sube a la vez `APP_VERSION` en `app.js` y `versi
 ## Registro de fuerza
 
 La tarjeta «Registrar fuerza» (`fuerza.js`) lee los ejercicios de las notas de la sesión (líneas `1. Nombre: 3×8 …`) y guarda kilos, series y RPE como actividad manual `WeightTraining` en intervals.icu, con una carga estimada a partir del RPE y los minutos. La revisión semanal la recibe en `fuerza_registrada` y `progresion_fuerza`.
+
+## Pedir a la IA
+
+El cuadro **Pedir a la IA** guarda tu petición como nota en intervals.icu y lanza el flujo `ia.yml` de GitHub, que despierta a la tarea programada de Claude (la misma de la revisión semanal) por su API. Claude lee la petición (`coach/peticion.mjs`), sigue `coach/AJUSTE.md` y publica un ajuste de la semana que aceptas o descartas en **Propuestas**.
+
+Necesita, una vez: el secreto `ROUTINE_TOKEN` en GitHub (token del disparador API de la tarea en claude.ai) y, en la app, un token de GitHub de grano fino con **Actions: Read and write** solo para este repositorio.

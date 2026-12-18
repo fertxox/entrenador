@@ -68,3 +68,9 @@ export async function revisiones(c, desde, hasta) {
   E.setReviews(list.map(x => x.r));
   return { list, dayEvents: evs.filter(E.isDayEvent) };
 }
+
+// Peticiones del atleta desde la app (las de los últimos 10 días, la más reciente primero)
+export async function peticiones(c, hoy) {
+  const { isPeticionEvent, fromPeticion } = await import('../review.js');
+  return (await c.events(E.addDays(hoy, -10), E.addDays(hoy, 1))).filter(isPeticionEvent).map(fromPeticion).filter(Boolean).sort((a, b) => a.id < b.id ? 1 : -1);
+}

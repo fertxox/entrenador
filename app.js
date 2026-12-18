@@ -79,7 +79,7 @@ function render() {
   const chips = R.comps.map(c => ({ label: c.label, value: c.value, ref: c.ref, p: c.points }));
   chips.push({ label: 'Check-in', value: I.cp == null ? 'Pendiente' : (I.pain ? 'Con molestia' : 'Hecho'), ref: I.cp == null ? 'rellénalo abajo' : 'sensaciones de hoy', p: I.cp });
   $('chips').innerHTML = chips.map(c => `<div class="chip"><span>${esc(c.label)}</span><b>${esc(c.value)}</b><span>${esc(c.ref)}${c.p != null ? ` · <i>${c.p > 0 ? '+' : ''}${esc(String(c.p).replace('.', ','))}</i>` : ''}</span></div>`).join('');
-  renderReview(); renderSession(I); renderFz(); renderCI(); renderWeek(); renderCharts(); renderTiles();
+  renderReview(); renderIA(); renderSession(I); renderFz(); renderCI(); renderWeek(); renderCharts(); renderTiles();
   if (!shown) { shown = true; const v = hashView(); history.replaceState({ v }, '', location.pathname + location.search + (v === 'home' ? '' : '#' + v)); show(v); } else setTitle();
   $('who').textContent = store.get('aid', '');
 }
@@ -88,34 +88,42 @@ function render() {
 const paras = t => String(t || '').split(/\n\s*\n|\n/).filter(s => s.trim()).map(s => `<p>${esc(s)}</p>`).join('');
 function dayLabel(d) { const x = E.parse(d); return `${E.DOW[x.getDay()]} ${x.getDate()}`; }
 
+const isRest = s => !s || s.kind === 'rest';
+const sameSess = (a, b) => (isRest(a) && isRest(b)) || (!!a && !!b && a.name === b.name);
+// La propuesta que se enseña: primero las pendientes; si no, la más reciente (semana y luego ajuste)
+function curReview() {
+  const ord = v => (v.r.status === 'pending' ? '1' : '0') + v.r.week_start + (v.r.ajuste ? '~' + v.r.ajuste : '');
+  return (D.reviews || []).filter(v => E.addDays(v.r.week_start, 6) >= T).sort((a, b) => ord(a) < ord(b) ? 1 : -1)[0];
+}
 function renderReview() {
   const box = $('review');
-  // la revisión más reciente cuya semana aún no ha terminado
-  const x = (D.reviews || []).filter(v => E.addDays(v.r.week_start, 6) >= T).sort((a, b) => a.r.week_start < b.r.week_start ? 1 : -1)[0];
+  const x = curReview();
   if (!x) { box.innerHTML = `<div class="card"><h3>Sin revisión para esta semana</h3><p>Cada domingo a las 18:30 Claude revisa tu semana (estado, kilómetros, lo que has hecho y tus cargas de fuerza) y te propone la siguiente. A las 20:00 te llega un aviso y la verás aquí.</p></div>`; return; }
   const r = x.r, range = `${dayLabel(r.week_start)} – ${dayLabel(E.addDays(r.week_start, 6))}`;
   const list = (withPrev) => `<ol>${r.days.map(it => {
-    const s = RV.sessionFor(it), prev = withPrev ? E.planned(it.date) : null, changed = withPrev && (!prev || !s || prev.name !== s.name);
+    const s = RV.sessionFor(it), prev = withPrev ? E.planned(it.date) : null, changed = withPrev && !sameSess(prev, s);
     return `<li class="${changed ? 'new' : ''}"><b>${esc(dayLabel(it.date))}</b>${esc(s ? s.name : '¿?')}${changed ? '<span class="new-tag">cambia</span>' : ''}
       ${changed ? `<span class="was">antes: ${esc(prev ? prev.name : 'nada')}</span>` : ''}${it.why ? `<span class="why">${esc(it.why)}</span>` : ''}</li>`;
   }).join('')}</ol>`;
 
   if (r.status === 'pending') {
-    const v = RV.validateReview(r), nchg = r.days.filter(it => { const s = RV.sessionFor(it), p = E.planned(it.date); return !p || !s || p.name !== s.name; }).length;
-    box.innerHTML = `<section><div class="card rev"><p class="lab">Revisión semanal · ${esc(range)}</p><h3>${esc(r.title)}</h3>
+    const v = RV.validateReview(r), nchg = r.days.filter(it => !sameSess(E.planned(it.date), RV.sessionFor(it))).length;
+    box.innerHTML = `<section><div class="card rev"><p class="lab">${r.ajuste ? 'Ajuste de la IA' : 'Revisión semanal'} · ${esc(range)}</p><h3>${esc(r.title)}</h3>
+      ${r.pedido ? `<p class="pedido">Pediste: «${esc(r.pedido)}»</p>` : ''}
       <div class="txt">${paras(r.summary)}</div>
       <p class="kind">${nchg ? `${nchg} ${nchg === 1 ? 'día cambia' : 'días cambian'} respecto a tu plan` : 'Mantiene tu plan tal cual'}</p>
       ${list(true)}
       ${v.errors.length ? `<p class="err">La propuesta tiene errores y no se puede aplicar: ${esc(v.errors.join(' · '))}</p>` : ''}
       ${v.warnings.length ? `<p class="warn">${esc(v.warnings.join(' · '))}</p>` : ''}
-      <div class="btns">${v.errors.length ? '' : '<button class="btn pri" id="revok">Aceptar la semana</button>'}<button class="btn" id="revno">Mantener mi plan</button></div>
+      <div class="btns">${v.errors.length ? '' : `<button class="btn pri" id="revok">${r.ajuste ? 'Aceptar el ajuste' : 'Aceptar la semana'}</button>`}<button class="btn" id="revno">Mantener mi plan</button></div>
       <div class="msg" id="revmsg" role="status"></div></div></section>`;
     $('revok')?.addEventListener('click', () => revAct('revok', 'Enviando…', () => E.acceptReview(C, T, r, D.events, D.reviews)));
     $('revno').addEventListener('click', () => revAct('revno', 'Guardando…', () => E.rejectReview(C, T, r)));
     return;
   }
   const ok = r.status === 'accepted';
-  box.innerHTML = `<section><details class="card rev"><summary>${ok ? 'Revisión semanal aceptada' : 'Revisión semanal descartada'} · ${esc(range)}</summary>
+  const what = r.ajuste ? 'Ajuste de la IA' : 'Revisión semanal';
+  box.innerHTML = `<section><details class="card rev"><summary>${what} ${ok ? (r.ajuste ? 'aceptado' : 'aceptada') : (r.ajuste ? 'descartado' : 'descartada')} · ${esc(range)}</summary>
     <h3>${esc(r.title)}</h3><div class="txt">${paras(r.summary)}</div>${list(false)}
     <div class="btns"><button class="btn" id="revre">${ok ? 'Deshacer: volver al plan anterior' : 'Verla otra vez como propuesta'}</button></div>
     <div class="msg" id="revmsg" role="status"></div></details></section>`;
@@ -348,8 +356,91 @@ async function saveWorkout(w, b) {
   } catch (err) { msg.textContent = 'No se pudo guardar. Comprueba la conexión: lo apuntado no se pierde.'; b.disabled = false; }
 }
 
+// ---------------------------------------------------------------- pedir a la IA
+// La petición se guarda como nota en intervals.icu y un flujo de GitHub despierta al entrenador en la nube de Claude,
+// que la lee, mira tus datos y publica un ajuste (aparece en Propuestas) o te contesta.
+const GH = 'https://api.github.com/repos/fertxox/entrenador/actions/workflows/ia.yml';
+const IDEAS = ['El sábado no puedo entrenar', 'Estoy muy cansado esta semana', 'Me voy de viaje', 'Tengo una molestia', 'Hoy tengo poco tiempo'];
+const petTime = p => { const s = p.id; return new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(9, 11), +s.slice(11, 13)); };
+const pendingPet = () => (D && D.peticiones || []).find(p => p.estado !== 'hecha' && Date.now() - petTime(p) < 6 * 3600e3);
+async function fireIA() {
+  const tok = store.get('gh', '');
+  if (!tok) throw new Error('notoken');
+  const r = await fetch(GH + '/dispatches', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'main' }) });
+  if (r.status !== 204) throw new Error('gh' + r.status);
+}
+const iaErr = e => e.message === 'notoken' ? 'Antes conecta la IA en Ajustes.' : /gh40[134]/.test(e.message) ? 'GitHub no acepta el token: revísalo en Ajustes.' : 'No se pudo enviar. Comprueba la conexión.';
+function renderIA() {
+  const box = $('ia'), pp = pendingPet(), tok = store.get('gh', ''), rv = curReview();
+  const hist = (D.peticiones || []).filter(p => p !== pp).slice(0, 5);
+  const ago = pp ? Math.round((Date.now() - petTime(pp)) / 60000) : 0;
+  box.innerHTML = `
+    ${!tok ? `<div class="card tip">Para usarla, conecta la IA una vez en <a href="#ajustes" data-goto="ajustes">Ajustes</a>.</div>` : ''}
+    ${rv && rv.r.status === 'pending' && rv.r.ajuste ? `<div class="card"><p class="lab">Listo</p><h3>${esc(rv.r.title)}</h3><p>La IA te ha preparado un ajuste.</p><div class="btns"><button class="btn pri" type="button" data-goto="revision">Ver el ajuste</button></div></div>` : ''}
+    ${pp ? `<div class="card"><div class="ia-wait"><span class="spin" aria-hidden="true"></span><div><b>La IA está con tu petición</b><p class="kind">«${esc(pp.texto)}» · hace ${ago} min. Suele tardar 3-6 minutos; esta pantalla se actualiza sola.</p></div></div>
+      ${ago >= 15 ? `<p class="warn">Está tardando más de lo normal.</p><div class="btns"><button class="btn" type="button" id="iaretry">Volver a lanzarla</button></div>` : ''}<p class="msg" id="iamsg2" role="status"></p></div>` : ''}
+    <form class="card ia-form" id="iaform">
+      <h3>¿Qué ha cambiado?</h3>
+      <p class="kind">Cuéntaselo como a tu entrenador: qué días no puedes, cómo estás, qué te preocupa. Te propondrá un ajuste de la semana y tú decides.</p>
+      <div class="qchips">${IDEAS.map(s => `<button type="button" data-idea="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+      <textarea id="iatxt" maxlength="500" placeholder="Ej.: el sábado lo tengo pillado y no podré hacer bici. Adapta el domingo para meter la carga de los dos días."></textarea>
+      <div class="btns"><button class="btn pri" type="submit" id="iago"${pp ? ' disabled' : ''}>${pp ? 'Espera a que responda' : 'Enviar a la IA'}</button></div>
+      <p class="msg" id="iamsg" role="status"></p>
+    </form>
+    ${hist.length ? `<div class="card"><h3>Tus últimas peticiones</h3><ul class="phist">${hist.map(p => `<li><div class="d">${esc(petTime(p).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))}${p.estado === 'hecha' ? ' · respondida ✓' : ' · sin respuesta'}</div><div class="q">«${esc(p.texto)}»</div>${p.respuesta ? `<div class="a">${p.ajuste ? 'Ajuste: ' : ''}${esc(p.respuesta)}</div>` : ''}</li>`).join('')}</ul></div>` : ''}`;
+}
+$('ia').addEventListener('click', async e => {
+  const g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); go(g.dataset.goto); return; }
+  const i = e.target.closest('[data-idea]');
+  if (i) { const ta = $('iatxt'); ta.value = (ta.value ? ta.value.replace(/\s*$/, '. ') : '') + i.dataset.idea; ta.focus(); return; }
+  if (e.target.id === 'iaretry') {
+    e.target.disabled = true;
+    try { await fireIA(); $('iamsg2').textContent = 'Lanzada otra vez.'; } catch (err) { $('iamsg2').textContent = iaErr(err); e.target.disabled = false; }
+  }
+});
+$('ia').addEventListener('submit', async e => {
+  e.preventDefault();
+  const txt = $('iatxt').value.trim(), b = $('iago');
+  if (txt.length < 5) { $('iamsg').textContent = 'Escribe qué necesitas.'; return; }
+  if (!store.get('gh', '')) { $('iamsg').textContent = iaErr(new Error('notoken')); return; }
+  b.disabled = true; b.textContent = 'Enviando…';
+  const p = { id: RV.peticionId(), texto: txt, creada: new Date().toISOString(), estado: 'pendiente' };
+  try {
+    await C.upsert([RV.peticionNote(p)]);
+    try { await fireIA(); } catch (err) { $('iamsg').textContent = iaErr(err); }
+    await load({ sync: false });
+  } catch { $('iamsg').textContent = 'No se pudo guardar en intervals.icu. Comprueba la conexión.'; b.disabled = false; b.textContent = 'Enviar a la IA'; }
+});
+// mientras la IA trabaja, se mira cada 20 s si ya ha respondido
+setInterval(() => { if (C && D && !busy && document.visibilityState === 'visible' && pendingPet()) load({ sync: false }); }, 20000);
+
+function renderIACfg() {
+  const box = $('iacfg'), tok = store.get('gh', '');
+  box.innerHTML = tok ? `<h3>Pedir a la IA</h3><p>Conectada ✓. La app puede despertar al entrenador cuando le pides algo.</p><button class="btn" type="button" id="ghdel">Quitar el token</button>`
+    : `<h3>Conectar «Pedir a la IA»</h3>
+      <p>La app necesita un token de GitHub que solo sirve para lanzar el flujo «Pedir a la IA» de tu repositorio. Se guarda solo en este móvil.</p>
+      <ol><li>En GitHub: <b>Settings → Developer settings → Fine-grained tokens → Generate new token</b>.</li>
+      <li>Repository access: <b>Only select repositories → entrenador</b>. Permissions: <b>Actions → Read and write</b>. Caducidad: la que quieras (hasta un año).</li>
+      <li>Copia el token y pégalo aquí.</li></ol>
+      <label class="f"><span>Token</span><input id="ghtok" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+      <div class="btns"><button class="btn pri" type="button" id="ghsave">Guardar</button></div><p class="msg" id="ghmsg" role="status"></p>`;
+}
+$('iacfg').addEventListener('click', async e => {
+  if (e.target.id === 'ghdel') { store.del('gh'); renderIACfg(); return; }
+  if (e.target.id !== 'ghsave') return;
+  const tok = $('ghtok').value.trim();
+  if (!tok) return;
+  e.target.disabled = true; $('ghmsg').textContent = 'Comprobando…';
+  try {
+    const r = await fetch(GH, { headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' } });
+    if (!r.ok) throw new Error(r.status);
+    store.set('gh', tok); renderIACfg(); if (D) renderIA();
+  } catch (err) { $('ghmsg').textContent = /40[134]/.test(err.message) ? 'GitHub no acepta ese token (o no tiene acceso al repositorio entrenador).' : 'No se pudo comprobar. Revisa la conexión.'; e.target.disabled = false; }
+});
+renderIACfg();
+
 // ---------------------------------------------------------------- panel de inicio y navegación
-const VIEWS = { estado: 'Estado', hoy: 'Sesión de hoy', fuerza: 'Fuerza', revision: 'Revisión semanal', semana: 'Tu semana', tendencias: 'Tendencias', guia: 'Cómo funciona', ajustes: 'Ajustes' };
+const VIEWS = { estado: 'Estado', hoy: 'Sesión de hoy', ia: 'Pedir a la IA', fuerza: 'Fuerza', revision: 'Propuestas', semana: 'Tu semana', tendencias: 'Tendencias', guia: 'Cómo funciona', ajustes: 'Ajustes' };
 let view = 'home', dateTxt = 'Entrenador', shown = false;
 const hashView = () => { const h = location.hash.slice(1); return h === 'ci' ? 'estado' : (VIEWS[h] ? h : 'home'); };
 function setTitle() { $('today').textContent = view === 'home' ? dateTxt : VIEWS[view]; }
@@ -361,6 +452,7 @@ function show(v) {
   setTitle(); window.scrollTo(0, 0);
   if (v === 'tendencias') renderCharts();
   if (v === 'fuerza' && D) renderFz();
+  if (v === 'ia' && D) renderIA();
 }
 function go(v) {
   if (v === view) { window.scrollTo(0, 0); return; }
@@ -376,9 +468,10 @@ setTimeout(() => $('tiles').classList.remove('intro'), 2500);   // la entrada an
 $('tiles').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
 
 const dec = n => String(Math.round(n * 10) / 10).replace('.', ',');
-const ACC = { hoy: '#4f8cff', estado: '#ffffff', fuerza: '#ff7a45', revision: '#a77bff', semana: '#2ec4b6', tendencias: '#ff5d8f', guia: '#f5c542', ajustes: '#9aa0a8' };
+const ACC = { ia: '#7c5cff', hoy: '#4f8cff', estado: '#ffffff', fuerza: '#ff7a45', revision: '#a77bff', semana: '#2ec4b6', tendencias: '#ff5d8f', guia: '#f5c542', ajustes: '#9aa0a8' };
 const ICO = {
   hoy: 'M13 2 4 14h7l-1 8 9-12h-7l1-8z',
+  ia: 'M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 20.5l1.4-5.2A8.5 8.5 0 1 1 21 11.5zM8.5 11.5h.01M12.5 11.5h.01M16.5 11.5h.01',
   estado: 'M3 12h4l2-5 4 10 2-5h6',
   fuerza: 'M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12',
   revision: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z',
@@ -414,13 +507,15 @@ function renderTiles() {
     : isStr(curOf(T)) ? t('fuerza', 'Fuerza', 'Toca hoy', curOf(T).name, { badge: 'Hoy' })
     : isStr(curOf(E.addDays(T, -1))) && !logOf(E.addDays(T, -1)) ? t('fuerza', 'Fuerza', 'Sin registrar', `La de ayer: ${curOf(E.addDays(T, -1)).name}`, { badge: 'Ayer', cls: 'alert' })
     : t('fuerza', 'Fuerza', 'Entrenar', nx ? `Próxima: ${E.DOW[E.parse(nx).getDay()]} ${E.parse(nx).getDate()}` : 'Registrar una sesión');
-  const rv = (D.reviews || []).filter(v => E.addDays(v.r.week_start, 6) >= T).sort((a, b) => a.r.week_start < b.r.week_start ? 1 : -1)[0];
+  const rv = curReview();
   const rev = !rv ? t('revision', 'Revisión', 'Domingo', 'Claude la prepara a las 18:30')
-    : rv.r.status === 'pending' ? t('revision', 'Revisión', 'Por decidir', rv.r.title, { badge: 'Nueva', cls: 'alert' })
-    : t('revision', 'Revisión', rv.r.status === 'accepted' ? 'Aceptada' : 'Descartada', rv.r.title);
+    : rv.r.status === 'pending' ? t('revision', rv.r.ajuste ? 'Ajuste' : 'Revisión', 'Por decidir', rv.r.title, { badge: 'Nueva', cls: 'alert' })
+    : t('revision', rv.r.ajuste ? 'Ajuste' : 'Revisión', rv.r.status === 'accepted' ? (rv.r.ajuste ? 'Aceptado' : 'Aceptada') : (rv.r.ajuste ? 'Descartado' : 'Descartada'), rv.r.title);
+  const pp = pendingPet(), ia = pp ? t('ia', 'Pedir a la IA', 'Pensando…', `«${pp.texto.slice(0, 60)}»`, { cls: 'wide ia', badge: 'En curso' })
+    : t('ia', 'Pedir a la IA', 'Adapta tu semana', '¿No puedes un día? ¿Cansado? Cuéntaselo', { cls: 'wide ia' });
   const k = V.week, tr = V.trend, last = key => tr.map(x => x[key]).filter(x => x != null).pop();
   const pc = k.run_km_plan ? Math.min(100, Math.round(k.run_km_done / k.run_km_plan * 100)) : 0;
-  $('tiles').innerHTML = hoy + est + fz + rev
+  $('tiles').innerHTML = hoy + ia + est + fz + rev
     + t('semana', 'Semana', `${dec(k.run_km_done)}/${dec(k.run_km_plan)} km`, `Fuerza ${k.strength_done}/${k.strength_plan} · ${dec(k.hours_done)}/${dec(k.hours_plan)} h`, { extra: `<span class="mbar"><i style="width:${pc}%"></i></span>` })
     + t('tendencias', 'Tendencias', `${last('rhr') ?? '—'} ppm`, `FC en reposo · sueño ${last('sleep') != null ? dec(last('sleep')) + ' h' : '—'}`, { extra: spark(tr.slice(-14).map(x => x.rhr)) })
     + t('guia', 'Guía', 'Cómo funciona', 'Semáforo, revisión y fuerza')
@@ -502,7 +597,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-17b';
+const APP_VERSION = '2026-12-18a';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {

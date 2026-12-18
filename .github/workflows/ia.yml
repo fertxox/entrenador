@@ -1,0 +1,31 @@
+name: Pedir a la IA
+
+# La app lo lanza cuando pides algo en «Pedir a la IA». Despierta al entrenador en la nube de Claude
+# (la tarea programada de la revisión semanal), que lee tu petición en intervals.icu y te deja una propuesta.
+# Tu petición no pasa por aquí: el entrenador la lee directamente de intervals.icu.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ia
+  cancel-in-progress: false
+
+jobs:
+  ia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Despertar al entrenador
+        env:
+          TOKEN: ${{ secrets.ROUTINE_TOKEN }}
+          FIRE_URL: https://api.anthropic.com/v1/claude_code/routines/trig_01AfGXzSxY8qjmAG2vE9F3wd/fire
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::Falta el secreto ROUTINE_TOKEN (el token de la tarea en claude.ai)."; exit 1; fi
+          code=$(curl -s -o r.json -w '%{http_code}' -X POST "$FIRE_URL" \
+            -H "Authorization: Bearer $TOKEN" -H "anthropic-version: 2023-06-01" \
+            -H "anthropic-beta: experimental-cc-routine-2026-04-01" -H "Content-Type: application/json" \
+            -d '{"text":"PETICION: el atleta ha pedido un ajuste desde la app."}')
+          echo "Respuesta de Claude: $code"
+          if [ "$code" != "200" ]; then node -e 'try{const j=require("./r.json");console.log("::error::"+(j.error&&j.error.type)+": "+(j.error&&j.error.message))}catch{console.log("::error::sin detalle")}'; exit 1; fi
