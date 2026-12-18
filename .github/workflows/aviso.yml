@@ -5,17 +5,21 @@ name: Aviso diario
 # GitHub a veces retrasa o se salta ejecuciones programadas: por eso se intenta cada 15 minutos
 # en una franja y se manda solo la primera vez que una ejecución cae dentro de la ventana
 # (una caché por día evita que llegue dos veces). Vale igual en horario de invierno y de verano.
+# Como GitHub puede no lanzarlos, cron-job.org lo lanza también a las 7:00 con tipo=auto (mismo control).
 on:
   schedule:
     - cron: '*/15 4-8 * * *'
     - cron: '*/15 17-21 * * 0'
-    - cron: '7,37 10-13 * * 5'
   workflow_dispatch:
     inputs:
       body:
         description: Texto de la notificación
         required: false
         default: 'Prueba: si ves esto, el aviso diario funciona.'
+      tipo:
+        description: "auto = como el programado (solo dentro de la franja y una vez al día)"
+        required: false
+        default: manual
 
 permissions: {}
 
@@ -28,10 +32,11 @@ jobs:
         id: when
         env:
           EVENT: ${{ github.event_name }}
+          TIPO: ${{ inputs.tipo }}
         run: |
           hm=$(TZ=Europe/Madrid date +%H%M); dow=$(TZ=Europe/Madrid date +%u); day=$(TZ=Europe/Madrid date +%F)
           go=0; kind=checkin
-          if [ "$EVENT" = "workflow_dispatch" ]; then go=1; kind=manual
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$TIPO" != "auto" ]; then go=1; kind=manual
           elif [ "$dow" = "7" ] && [ "$hm" -ge 1950 ] && [ "$hm" -le 2245 ]; then go=1; kind=revision
           elif [ "$hm" -ge 0650 ] && [ "$hm" -le 0945 ]; then go=1
           fi
