@@ -1,14 +1,15 @@
 name: Aviso diario
 
-# Manda cada mañana (~6:50-7:05 en Madrid) una notificación al iPhone para rellenar el check-in,
-# y los domingos a las ~20:00 otra para la revisión semanal (que Claude prepara a las 18:30).
-# Cada aviso tiene dos horas en UTC (invierno UTC+1 / verano UTC+2); solo se envía la que toca.
+# Manda cada mañana (~7:00 en Madrid) una notificación al iPhone para rellenar el check-in,
+# y los domingos (~20:00) otra para la revisión semanal (que Claude prepara a las 18:30).
+# GitHub a veces retrasa o se salta ejecuciones programadas: por eso se intenta cada 15 minutos
+# en una franja y se manda solo la primera vez que una ejecución cae dentro de la ventana
+# (una caché por día evita que llegue dos veces). Vale igual en horario de invierno y de verano.
 on:
   schedule:
-    - cron: '45 5 * * *'
-    - cron: '45 4 * * *'
-    - cron: '0 19 * * 0'
-    - cron: '0 18 * * 0'
+    - cron: '*/15 4-8 * * *'
+    - cron: '*/15 17-21 * * 0'
+    - cron: '7,37 10-13 * * 5'
   workflow_dispatch:
     inputs:
       body:
@@ -23,28 +24,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: ¿Toca hoy a esta hora?
+      - name: ¿Toca ahora?
         id: when
         env:
-          SCHED: ${{ github.event.schedule }}
+          EVENT: ${{ github.event_name }}
         run: |
-          off=$(TZ=Europe/Madrid date +%z)
+          hm=$(TZ=Europe/Madrid date +%H%M); dow=$(TZ=Europe/Madrid date +%u); day=$(TZ=Europe/Madrid date +%F)
           go=0; kind=checkin
-          case "$off|$SCHED" in
-            "+0100|45 5 * * *"|"+0200|45 4 * * *") go=1 ;;
-            "+0100|0 19 * * 0"|"+0200|0 18 * * 0") go=1; kind=revision ;;
-          esac
-          if [ -z "$SCHED" ]; then go=1; kind=manual; fi
-          echo "Madrid $off, cron '$SCHED' -> go=$go ($kind)"
+          if [ "$EVENT" = "workflow_dispatch" ]; then go=1; kind=manual
+          elif [ "$dow" = "7" ] && [ "$hm" -ge 1950 ] && [ "$hm" -le 2245 ]; then go=1; kind=revision
+          elif [ "$hm" -ge 0650 ] && [ "$hm" -le 0945 ]; then go=1
+          fi
+          echo "Madrid $day $hm (día $dow) -> go=$go ($kind)"
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          echo "key=aviso-$kind-$day" >> "$GITHUB_OUTPUT"
+
+      - name: ¿Ya se mandó hoy?
+        id: sent
+        if: steps.when.outputs.go == '1' && steps.when.outputs.kind != 'manual'
+        uses: actions/cache/restore@v4
+        with:
+          path: enviado.txt
+          key: ${{ steps.when.outputs.key }}
+          lookup-only: true
 
       - name: Instalar web-push
-        if: steps.when.outputs.go == '1'
+        if: steps.when.outputs.go == '1' && steps.sent.outputs.cache-hit != 'true'
         run: npm install --no-save --no-audit --no-fund web-push@3.6.7
 
       - name: Enviar notificación
-        if: steps.when.outputs.go == '1'
+        if: steps.when.outputs.go == '1' && steps.sent.outputs.cache-hit != 'true'
         env:
           SUB: ${{ secrets.PUSH_SUB }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
@@ -68,3 +78,14 @@ jobs:
                 process.exit(1);
               });
           '
+
+      - name: Apuntar que ya se mandó
+        if: steps.when.outputs.go == '1' && steps.when.outputs.kind != 'manual' && steps.sent.outputs.cache-hit != 'true'
+        run: date > enviado.txt
+
+      - name: Guardar la marca del día
+        if: steps.when.outputs.go == '1' && steps.when.outputs.kind != 'manual' && steps.sent.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: enviado.txt
+          key: ${{ steps.when.outputs.key }}
