@@ -597,7 +597,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-22a';
+const APP_VERSION = '2026-12-22b';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {
@@ -628,6 +628,23 @@ async function lastPush() {
     return r ? new Date(await r.text()).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'ninguno todavía';
   } catch { return 'no disponible'; }
 }
+// Comprobación: muestra un aviso desde el propio móvil (sin Apple ni GitHub) y enseña el estado de la suscripción
+$('pushtest').addEventListener('click', async () => {
+  const L = [], add = (k, v) => L.push(`<li><b>${esc(k)}</b>: ${esc(v)}</li>`);
+  add('Hora', new Date().toLocaleString('es-ES'));
+  add('Abierta como app', matchMedia('(display-mode: standalone)').matches || navigator.standalone === true ? 'sí' : 'no');
+  add('Permiso', 'Notification' in window ? Notification.permission : 'no disponible');
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const s = reg && reg.pushManager ? await reg.pushManager.getSubscription() : null;
+    add('Código', s ? 'termina en ' + s.endpoint.slice(-6) : 'no hay (aviso sin activar)');
+    add('Último recibido', await lastPush());
+    if (!reg) throw new Error('sin service worker');
+    await reg.showNotification('Entrenador', { body: 'Prueba local: el iPhone sí enseña los avisos.', icon: 'icon-192.png', tag: 'local-' + Date.now() });
+    add('Prueba local', 'lanzada; debería verse ahora mismo');
+  } catch (e) { add('Prueba local', 'error: ' + (e.message || e.name)); }
+  $('pushdiag').innerHTML = `<ul>${L.join('')}</ul>`;
+});
 async function renderPush() {
   const box = $('push');
   const reg = await swReg;
