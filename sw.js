@@ -12,13 +12,17 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'Entrenador', {
+  // cada aviso lleva su etiqueta: con una repetida, el iPhone sustituye el anterior sin sonar
+  const show = self.registration.showNotification(d.title || 'Entrenador', {
     body: d.body || '¿Qué tal has dormido? Rellena el estado de hoy.',
     icon: 'icon-192.png',
     badge: 'icon-192.png',
-    tag: d.tag || 'checkin',
+    tag: d.tag || 'checkin-' + Date.now(),
     data: { url: d.url || './#ci' },
-  }));
+  });
+  // apunta cuándo llegó (se ve en Ajustes): distingue «no llegó» de «llegó en silencio»
+  const log = caches.open('avisos').then(c => c.put('ultimo-aviso', new Response(new Date().toISOString()))).catch(() => { });
+  e.waitUntil(Promise.all([show, log]));
 });
 
 self.addEventListener('notificationclick', e => {

@@ -597,7 +597,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-18a';
+const APP_VERSION = '2026-12-22a';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {
@@ -622,6 +622,12 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('mess
 });
 $('pushgo').addEventListener('click', () => go('ajustes'));
 
+async function lastPush() {
+  try {
+    const r = await (await caches.open('avisos')).match('ultimo-aviso');
+    return r ? new Date(await r.text()).toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'ninguno todavía';
+  } catch { return 'no disponible'; }
+}
 async function renderPush() {
   const box = $('push');
   const reg = await swReg;
@@ -642,7 +648,7 @@ async function renderPush() {
   }
   const code = JSON.stringify(sub.toJSON());
   if (store.get('pushDone', '') === sub.endpoint) {
-    box.innerHTML = `<p class="lab">Aviso diario activado</p><p>Te llegará cada mañana sobre las 7:00.</p><button class="link" id="pushshow" type="button">Ver el código otra vez</button> · <button class="link" id="pushoff" type="button">Desactivar</button>`;
+    box.innerHTML = `<p class="lab">Aviso diario activado</p><p>Te llegará cada mañana sobre las 7:00.</p><p class="kind">Último aviso recibido en este iPhone: <b>${esc(await lastPush())}</b></p><button class="link" id="pushshow" type="button">Ver el código otra vez</button> · <button class="link" id="pushoff" type="button">Desactivar</button>`;
     $('pushshow').addEventListener('click', () => { store.del('pushDone'); renderPush(); });
   } else {
     box.innerHTML = `<p class="lab">Último paso</p><p>Este iPhone ya acepta avisos. Copia este código y envíaselo a tu entrenador en Claude (o guárdalo en GitHub como secreto <b>PUSH_SUB</b>). En cuanto esté, empiezan a llegar.</p>

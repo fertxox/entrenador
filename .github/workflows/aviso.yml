@@ -75,7 +75,7 @@ jobs:
             const body = process.env.BODY_IN || (rev ? "Tu revisión semanal está lista. Mira la propuesta para la semana que viene." : "¿Qué tal has dormido? Rellena el estado de hoy.");
             const url = rev ? "./#revision" : "./#estado";
             wp.setVapidDetails("https://fertxox.github.io/entrenador/", process.env.VAPID_PUBLIC, process.env.VAPID_PRIVATE);
-            wp.sendNotification(sub, JSON.stringify({ title: "Entrenador", body, url, tag: rev ? "revision" : "checkin" }), { TTL: 4 * 3600, urgency: "high" })
+            wp.sendNotification(sub, JSON.stringify({ title: "Entrenador", body, url, tag: (rev ? "revision-" : "checkin-") + Date.now() }), { TTL: 4 * 3600, urgency: "high" })
               .then(r => console.log("Enviado:", r.statusCode))
               .catch(e => {
                 console.log("Error", e.statusCode, e.body);
