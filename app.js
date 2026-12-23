@@ -140,7 +140,8 @@ function sessHTML(s, label) {
   const meta = [TYPE[s.type] || s.type, s.mins ? `${s.mins} min` : '', s.km ? `≈${s.km} km` : ''].filter(Boolean).join(' · ');
   return `<p class="kind">${esc(label)} · ${esc(meta)}</p><h3>${esc(s.name)}</h3><p class="sum">${esc(s.summary)}</p>
     ${s.notes ? `<p class="notes">${esc(s.notes)}</p>` : ''}
-    ${s.steps ? `<details><summary>Lo que verás en el reloj</summary><pre>${esc(s.steps)}</pre></details>` : ''}`;
+    ${s.type === 'Swim' ? '<p class="tip">⌚ Tu reloj no guía la natación: mira aquí la sesión antes de entrar al agua y graba <b>Natación en piscina</b>.</p>' : ''}
+    ${s.steps && s.type !== 'Swim' ? `<details><summary>Lo que verás en el reloj</summary><pre>${esc(s.steps)}</pre></details>` : ''}`;
 }
 
 function renderSession(I) {
@@ -149,12 +150,12 @@ function renderSession(I) {
   let h = '';
   const alt = I.variants[I.level];
   if (I.st.changed) {
-    h = `<div class="card prop"><p class="lab">Cambio aplicado</p><p>Ya está en tu calendario de intervals.icu y llegará al reloj al sincronizar.</p><button class="link" id="undo">Volver a «${esc(I.st.planned?.name)}»</button></div>`;
+    h = `<div class="card prop"><p class="lab">Cambio aplicado</p><p>Ya está en tu calendario de intervals.icu${I.session?.type === 'Swim' ? '.' : ' y llegará al reloj al sincronizar.'}</p><button class="link" id="undo">Volver a «${esc(I.st.planned?.name)}»</button></div>`;
   } else if (!I.doneSame && I.level !== 'verde' && alt && I.session) {
     h = `<div class="card prop"><p class="lab">Propuesta · ${esc(LV[I.level].n)}</p><h3>${esc(alt.name)}</h3><p class="sum">${esc(alt.summary)}</p>
       <p>${esc(E.WHY[I.level] || '')}</p>
       ${alt.notes || alt.steps ? `<details><summary>Detalle de la propuesta</summary>${alt.notes ? `<p class="notes">${esc(alt.notes)}</p>` : ''}${alt.steps ? `<pre>${esc(alt.steps)}</pre>` : ''}</details>` : ''}
-      <div class="btns"><button class="btn pri" id="acc">Aceptar y enviar al reloj</button><button class="btn" id="rej">Mantener el plan</button></div>
+      <div class="btns"><button class="btn pri" id="acc">${alt.type === 'Swim' ? 'Aceptar el cambio' : 'Aceptar y enviar al reloj'}</button><button class="btn" id="rej">Mantener el plan</button></div>
       <div class="msg" id="propmsg" role="status"></div></div>`;
   }
   if (I.pain && I.session && I.session.type === 'Run') h += `<p class="warn">Con molestias, mejor cambia la carrera por bici o natación suave. Si dura más de 2-3 días, consulta con un fisio.</p>`;
@@ -597,7 +598,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-22b';
+const APP_VERSION = '2026-12-23a';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {
