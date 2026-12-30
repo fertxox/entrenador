@@ -9,6 +9,44 @@ const STOP = new Set(['con', 'barra', 'libre', 'mancuernas', 'mancuerna', 'smith
 export const exKey = name => deacc(name.toLowerCase()).replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9 -]/g, ' ')
   .split(/\s+/).filter(w => w && !STOP.has(w)).join('-');
 
+// Hevy → ejercicio del plan. Máquina Smith y barra libre no se mezclan en la sentadilla (los kilos no se comparan).
+const FROM_HEVY = [
+  [/goblet/, 'sentadilla-goblet'],
+  [/bulgar/, 'sentadilla-bulgara'],
+  [/hack/, 'sentadilla-hack'],
+  [/(sentadilla|squat).*smith/, 'sentadilla-smith'],
+  [/^(sentadilla|squat)( \((barra|barbell)\))?$/, 'sentadilla'],
+  [/(rumano|romanian).*(una pierna|single)|single leg romanian/, 'peso-muerto-rumano-a-una'],
+  [/(rumano|romanian).*(mancuerna|dumbbell)/, 'peso-muerto-rumano-mancuernas'],
+  [/rumano|romanian/, 'peso-muerto-rumano'],
+  [/(empuje de cadera|hip thrust).*(maquina(?! smith)|machine)/, 'hip-thrust-maquina'],
+  [/empuje de cadera|hip thrust/, 'hip-thrust'],
+  [/(gemelo|pantorrilla|calf).*(sentado|seated)|soleo/, 'soleo'],
+  [/(gemelo|pantorrilla|calf).*(una pierna|single)/, 'gemelo-a-una'],
+  [/(gemelo|calf).*(de pie|standing)/, 'gemelo-de-pie'],
+  [/copenhag|cophenag|copenag/, 'copenhagen-plank'],
+  [/^(press de banca|bench press) \((barra|barbell)\)/, 'press-banca'],
+  [/^(remo sentado|seated (cable )?row)/, 'remo'],
+  [/^(jalon al pecho|lat pulldown)/, 'jalon'],
+  [/step.?up|subida (a|al) (cajon|banco)/, 'step-up-a-cajon-alto'],
+  [/nordic/, 'curl-nordico'],
+  [/pallof/, 'pallof-press'],
+  [/^(plancha lateral|side plank)/, 'plancha-lateral'],
+  [/^(press de hombros?|shoulder press|overhead press)/, 'press-de-hombro'],
+];
+export const hevyKey = name => {
+  const n = deacc(String(name).toLowerCase()).trim(), m = FROM_HEVY.find(x => x[0].test(n));
+  return m ? m[1] : exKey(name) || n;
+};
+// Cómo se llama en su Hevy cada ejercicio del plan (los que ya ha usado)
+export const HEVY_NAME = {
+  'sentadilla': 'Sentadilla (Barra)', 'hip-thrust': 'Empuje de Caderas (Barra)', 'gemelo-de-pie': 'Elevación de Gemelos de Pie (Máquina Smith)',
+  'copenhagen-plank': 'Cophenague (Bueno)', 'press-banca': 'Press de Banca (Barra)', 'remo': 'Remo Sentado (Máquina)',
+  'sentadilla-bulgara': 'Sentadilla Búlgara (Mancuerna)', 'soleo': 'Elevación de Gemelos Sentado', 'plancha-lateral': 'Plancha Lateral',
+  'jalon': 'Jalón al Pecho (Cable)', 'dominadas-asistidas-o-jalon': 'Jalón al Pecho (Cable)', 'peso-muerto-rumano-a-una': 'Peso Muerto Rumano a Una Pierna (Mancuerna)',
+  'gemelo-a-una': 'Elevación de Gemelos a Una Pierna (Mancuerna)', 'press-de-hombro': 'Press de Hombros Sentado (Máquina)',
+};
+
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const NOKG = /plancha|plank|copenhagen|pallof|pogo|salto|comba|dominada|n[oó]rdico/i;
 const SXR = /(\d+)\s*[×x]\s*(\d+)\s*("|'')?/;
@@ -50,7 +88,7 @@ export function loadFor(rpe, mins) {
 
 export const fmtKg = kg => String(kg).replace('.', ',');
 // Una serie en texto: «42,5×8», «×12» (sin peso) o «30"»
-export const fmtSet = s => s.secs != null ? `${s.secs}"` : `${s.kg != null ? fmtKg(s.kg) : ''}×${s.reps ?? ''}`;
+export const fmtSet = s => s.secs != null ? `${s.secs}"` : `${s.kg != null ? fmtKg(s.kg) : ''}×${s.reps ?? ''}${s.rpe ? ` @${fmtKg(s.rpe)}` : ''}`;
 
 // Resumen de un ejercicio a partir de sus series: «3×8» y el peso máximo (lo que lee la revisión)
 export function summarize(sets) {
@@ -126,8 +164,31 @@ async function withStrength(send, body, log) {
   catch (e) { if (!/\b4(00|22)\b/.test(e.message)) throw e; return send(body); }
 }
 
+// Sesión que llega de Hevy a través de intervals.icu (suelta o ya unida a la actividad del reloj).
+// Los calentamientos no cuentan para la progresión; los kilos totales son los que calcula intervals.icu.
+const isHevy = a => !!(a && a.strength && (a.strength.source === 'HEVY' || a.source === 'HEVY') && (a.strength.exercises || []).length);
+function fromHevy(a) {
+  const ex = [];
+  for (const e of a.strength.exercises) {
+    const sets = (e.sets || []).filter(s => s.type !== 'warmup' && (s.seconds || s.reps != null))
+      .map(s => s.reps == null ? { secs: s.seconds } : { kg: s.kg > 0 ? s.kg : null, reps: s.reps, ...(s.rpe ? { rpe: s.rpe } : {}) });
+    if (!sets.length) continue;
+    const k = hevyKey(e.name || ''), had = ex.find(x => x.k === k);
+    if (had) { had.sets.push(...sets); Object.assign(had, summarize(had.sets)); } else ex.push({ k, n: e.name || 'Ejercicio', sets, ...summarize(sets) });
+  }
+  if (!ex.length) return null;
+  return { id: a.id, date: a.start_date_local.slice(0, 10), name: a.name, mins: Math.round((a.moving_time || a.elapsed_time || 0) / 60), session: null, ex,
+    rpe: a.icu_rpe ?? null, notes: '', src: 'hevy', kg: a.kg_lifted ?? null };
+}
+// Esfuerzo de una sesión de Hevy (Hevy no lo manda): se guarda en la actividad y ajusta la carga si se queda corta
+export function saveRpe(c, a, rpe) {
+  const est = loadFor(rpe, Math.round((a.moving_time || a.elapsed_time || 0) / 60)) || 0;
+  return c.updateActivity(a.id, { icu_rpe: rpe, ...(est > (a.icu_training_load || 0) ? { icu_training_load: est } : {}) });
+}
+
 // Lee un registro de una actividad (null si no es nuestra)
 export function fromActivity(a) {
+  if (isHevy(a)) return fromHevy(a);
   const d = a && a.description;
   if (!d || !d.includes(MARK)) return null;
   try {
@@ -135,12 +196,19 @@ export function fromActivity(a) {
     return { id: a.id, date: a.start_date_local.slice(0, 10), name: a.name, mins: Math.round((a.moving_time || 0) / 60), session: j.session, ex: j.ex || [], rpe: j.rpe, notes: j.notes || '' };
   } catch { return null; }
 }
-export const logsFrom = acts => acts.map(fromActivity).filter(Boolean).sort((a, b) => a.date < b.date ? 1 : -1);
+export const logsFrom = acts => {
+  // si la copia de Hevy sigue apareciendo junto a la del reloj ya completada, vale la del reloj
+  const joined = new Set(acts.filter(a => isHevy(a) && a.source !== 'HEVY').map(a => a.start_date_local.slice(0, 10)));
+  return acts.filter(a => !(a.source === 'HEVY' && joined.has(a.start_date_local.slice(0, 10))))
+    .map(fromActivity).filter(Boolean).sort((a, b) => a.date < b.date ? 1 : -1);
+};
 
 // Lo último registrado de cada ejercicio antes de una fecha: { clave: { date, sr, kg } }
 export function lastByExercise(logs, before) {
   const out = {};
   for (const l of logs) if (l.date < before) for (const e of l.ex) if (!out[e.k] && setsOf(e).length) out[e.k] = { date: l.date, sr: e.sr, kg: e.kg, sets: setsOf(e) };
+  const j = out.jalon, d = 'dominadas-asistidas-o-jalon';
+  if (j && (!out[d] || out[d].date < j.date)) out[d] = j;
   return out;
 }
 

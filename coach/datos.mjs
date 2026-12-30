@@ -95,5 +95,5 @@ console.log(JSON.stringify({
   progresion_fuerza: progresion,
   revisiones_anteriores: revs.list.map(x => ({ semana: x.r.week_start, estado: x.r.status, titulo: x.r.title })),
   biblioteca: Object.values(S).map(s => ({ id: s.id, type: s.type, kind: s.kind, nombre: s.name, min: s.mins, km: s.km, resumen: s.summary })),
-  nota: 'Desde el 16/12/2026 la fuerza se apunta en la app (fuerza_registrada, con kilos y RPE). Antes iba en Hevy y no aparece: no des por saltada la fuerza anterior a esa fecha.',
+  nota: 'La fuerza está en fuerza_registrada (kilos y RPE): del 16 al 29/12/2026 apuntada en la app; desde el 30/12/2026, en Hevy (llega por intervals.icu; el RPE de la sesión puede faltar y «@8» es el RPE de una serie). Lo anterior al 16/12/2026 puede no aparecer: no lo des por saltado.',
 }, null, 1));

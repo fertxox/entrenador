@@ -225,22 +225,22 @@ function renderFz() {
   const seg = `<div class="seg s3" role="group" aria-label="Día">${fzDays().map((d, i) => `<button type="button" data-a="day" data-d="${d}" aria-pressed="${d === fzDay}">${['Hoy', 'Ayer', 'Anteayer'][i]}</button>`).join('')}</div>`;
   if (log) {
     const sets = log.ex.reduce((n, e) => n + F.setsOf(e).length, 0), act = (D.activities || []).find(a => a.id === log.id);
-    box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">Entreno registrado ✓ · ${esc(whenTxt(fzDay))}</p><h3>${esc(log.name)}</h3>
-      <div class="sumw"><div><b>${esc(log.mins)}</b><span>minutos</span></div><div><b>${kgTxt(F.volume(log.ex))}</b><span>kg de volumen</span></div><div><b>${sets}</b><span>series</span></div></div>
+    box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">${log.src === 'hevy' ? 'Registrado en Hevy ✓' : 'Entreno registrado ✓'} · ${esc(whenTxt(fzDay))}</p><h3>${esc(log.name)}</h3>
+      <div class="sumw"><div><b>${esc(log.mins)}</b><span>minutos</span></div><div><b>${kgTxt(log.kg ?? F.volume(log.ex))}</b><span>kg de volumen</span></div><div><b>${sets}</b><span>series</span></div></div>
       ${act && act.average_heartrate ? `<p class="hrline"><span class="pill ok">Reloj unido ✓</span> Pulso medio ${Math.round(act.average_heartrate)} · máx. ${esc(act.max_heartrate ?? '—')}</p>`
-        : `<p class="kind">Sin pulso del reloj. Si grabaste Cardio, se unirá solo al sincronizar.</p>`}
+        : `<p class="kind">${log.src === 'hevy' ? 'Sin pulso del reloj. Hevy y el reloj solo se unen si empiezan con menos de 5 minutos de diferencia y duran parecido.' : 'Sin pulso del reloj. Si grabaste Cardio, se unirá solo al sincronizar.'}</p>`}
       <ul class="wlist">${log.ex.map(e => { const cy = F.cycles({ ex: [e] }).map(x => x.s); return `<li><b>${esc(e.n)}</b><span>${esc(F.setsOf(e).map(F.fmtSet).join(' · '))}${cy.length ? ` · entre series ~${esc(clock(cy.reduce((a, b) => a + b, 0) / cy.length))}` : ''}</span></li>`; }).join('')}</ul>
-      <p class="kind">Esfuerzo ${esc(log.rpe)}/10${log.notes ? ' · ' + esc(log.notes) : ''}</p>
-      <div class="btns"><button class="btn" type="button" data-a="edit">Editar</button></div></div>`;
+      ${log.rpe != null ? `<p class="kind">Esfuerzo ${esc(log.rpe)}/10${log.notes ? ' · ' + esc(log.notes) : ''}</p>` : `<div class="q"><div class="lbl">¿Qué esfuerzo te ha supuesto? (RPE)</div><div class="seg s5" role="group" aria-label="Esfuerzo">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button type="button" data-a="hrpe" data-n="${n}">${n}</button>`).join('')}</div><p class="kind">6: te sobraban unas 4 repeticiones · 8: te sobraban 2 · 10: no podías más</p></div><div class="msg" id="hrmsg" role="status"></div>`}
+      ${log.src === 'hevy' ? '<p class="kind">Para corregir una serie, hazlo en Hevy.</p>' : '<div class="btns"><button class="btn" type="button" data-a="edit">Editar</button></div>'}</div>`;
     return;
   }
   if (!sess) { box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p>No hay sesión de fuerza en tu plan cerca de esta fecha.</p></div>`; return; }
   const last = F.lastByExercise(D.logs || [], fzDay), cur = curOf(fzDay);
   const lab = isStr(cur) ? (fzDay === T ? 'Toca hoy' : `Prevista ${whenTxt(fzDay)}`) : (fzDay === T ? 'Hoy no toca fuerza en tu plan; si entrenas igualmente:' : 'Sesión de fuerza más cercana:');
   box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">${esc(lab)}</p><h3>${esc(sess.name)}</h3><p class="sum">${esc(sess.summary || '')}</p>
-    <ul class="wlist">${F.exercisesFor(sess).map(e => `<li><b>${esc(e.n)}</b><span>${esc([e.sr, e.hint].filter(Boolean).join(' · '))}${last[e.k] ? ` · última vez: ${esc(last[e.k].sets.map(F.fmtSet).join(', '))}` : ''}</span></li>`).join('')}</ul>
-    ${fzDay === T ? '<p class="tip">⌚ Antes de empezar, pon <b>Cardio</b> en el reloj. Al sincronizar, la app une tu pulso con las series y cada ✓ marca el final de una serie: así se ven tus descansos.</p>' : ''}
-    <div class="btns"><button class="btn pri" type="button" data-a="start">${fzDay === T ? 'Empezar entreno' : 'Registrar entreno'}</button></div>
+    <ul class="wlist">${F.exercisesFor(sess).map(e => `<li><b>${esc(e.n)}</b><span>${esc([e.sr, e.hint].filter(Boolean).join(' · '))}${last[e.k] ? ` · última vez: ${esc(last[e.k].sets.map(F.fmtSet).join(', '))}` : ''}${F.HEVY_NAME[e.k] ? `<br>En Hevy: ${esc(F.HEVY_NAME[e.k])}` : ''}</span></li>`).join('')}</ul>
+    ${fzDay === T ? '<p class="tip">Empieza el entreno en <b>Hevy</b> y pon <b>Cardio</b> en el reloj a la vez (menos de 5 minutos entre uno y otro), y termina los dos juntos. Así se unen solos y aparecen aquí al actualizar.</p>' : ''}
+    <div class="btns"><button class="btn" type="button" data-a="start">Apuntarla aquí, sin Hevy</button></div>
     <details><summary>Calentamiento y notas de la sesión</summary><p class="notes">${esc(sess.notes)}</p></details></div>`;
 }
 
@@ -307,6 +307,13 @@ $('fz').addEventListener('click', async e => {
   if (a === 'day') { fzDay = b.dataset.d; renderFz(); return; }
   if (a === 'start') { WK.set(newWorkout(fzDay, fzSession(fzDay), null)); renderFz(); window.scrollTo(0, 0); renderTiles(); return; }
   if (a === 'edit') { const log = logOf(fzDay); WK.set(newWorkout(fzDay, fzSession(fzDay) || { id: log.session, name: log.name, type: 'WeightTraining', notes: '' }, log)); renderFz(); window.scrollTo(0, 0); return; }
+  if (a === 'hrpe') {
+    const log = logOf(fzDay), act = log && D.activities.find(x => x.id === log.id); if (!act) return;
+    for (const x of $('fz').querySelectorAll('[data-a=hrpe]')) x.disabled = true;
+    try { await F.saveRpe(C, act, +b.dataset.n); await load({ sync: false }); }
+    catch { $('hrmsg').textContent = 'No se pudo guardar. Comprueba la conexión.'; for (const x of $('fz').querySelectorAll('[data-a=hrpe]')) x.disabled = false; }
+    return;
+  }
   const w = WK.get(); if (!w) return;
   if (a === 'check') {
     const r = b.closest('.st'), ex = w.ex[+r.dataset.i], s = ex.sets[+r.dataset.j];
@@ -598,7 +605,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-30a';
+const APP_VERSION = '2026-12-30b';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {

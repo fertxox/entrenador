@@ -16,7 +16,7 @@ No modifiques archivos del repositorio, no hagas commits ni PR y no escribas nad
 
 ## Qué mirar
 
-- **Cumplimiento**: `ultimos_7_dias` (previsto frente a hecho) y `semanas`. La fuerza se apunta en la app con kilos y esfuerzo (`fuerza_registrada`); lo anterior al 16/12/2026 iba en Hevy y no aparece, así que no lo des por saltado.
+- **Cumplimiento**: `ultimos_7_dias` (previsto frente a hecho) y `semanas`. La fuerza está en `fuerza_registrada`: hasta el 29/12/2026 apuntada en la app y después en Hevy, que llega por intervals.icu (los nombres pueden ser los de Hevy, `rpe` puede ser null y «@8» es el esfuerzo de esa serie). Si hay una actividad de fuerza del reloj sin registro, se entrenó pero no se unió con Hevy: no la des por saltada. Lo anterior al 16/12/2026 puede no aparecer.
 - **Fuerza**: `progresion_fuerza` tiene, por ejercicio, las series × repeticiones, los kilos (de la serie más pesada) y el RPE de la sesión; `fuerza_registrada` trae además cada serie («42,5×8»). Si grabó Cardio en el reloj, `pulso_por_serie` da por serie el pulso máximo, el tiempo hasta la siguiente serie y el pulso más bajo del descanso: en sentadilla, peso muerto rumano e hip thrust el descanso debe rondar 2-3' (si va por debajo de 90" o el pulso no baja de ~120, recomiéndale descansar más).
 - **Estado**: `bienestar_14_dias`. Mira la FC en reposo frente a su media, el sueño, los check-ins (fatiga, agujetas, estrés, ganas, molestias) y el color del semáforo de cada día. Busca tendencias de 3 días o más, no un día suelto.
 - **Carga**: el fitness (CTL) y la fatiga (ATL). Forma = CTL − ATL. Por debajo de −20 varios días seguidos es acumulación de fatiga.
