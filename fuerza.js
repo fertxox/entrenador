@@ -78,6 +78,54 @@ export function describe(log) {
   return lines.join('\n') + MARK + JSON.stringify({ v: 1, session: log.session, ex: log.ex, rpe: log.rpe, notes: log.notes || '' });
 }
 
+// Músculos de cada ejercicio para el mapa muscular de intervals.icu: [patrón, categoría, principales, secundarios].
+// Gana el primero que encaja; un ejercicio sin patrón se manda igual, pero sin músculos.
+const MUSC = [
+  [/nordic|femoral|leg curl/, 'legs', ['hamstrings'], ['glutes', 'calves']],
+  [/soleo|gemelo sentado/, 'calves', ['soleus'], ['calves']],
+  [/gemelo|calf|talones/, 'calves', ['calves'], ['soleus']],
+  [/copenhagen|aductor/, 'legs', ['adductors'], ['abs', 'obliques']],
+  [/pallof|plancha lateral/, 'abs', ['obliques'], ['abs', 'glutes']],
+  [/plancha|plank|dead bug|abdominal|crunch/, 'abs', ['abs'], ['obliques']],
+  [/hip thrust|puente|gluteo/, 'legs', ['glutes'], ['hamstrings']],
+  [/peso muerto|deadlift|buenos dias/, 'legs', ['hamstrings', 'glutes'], ['lower-back', 'forearms']],
+  [/sentadilla|step-?up|zancada|prensa|bulgara|squat/, 'legs', ['quads', 'glutes'], ['hamstrings', 'adductors']],
+  [/extension(es)? de cuadriceps/, 'legs', ['quads'], []],
+  [/dominada|jalon|pull-?up/, 'back', ['lats'], ['biceps', 'forearms']],
+  [/remo|row/, 'back', ['lats', 'traps'], ['biceps', 'shoulders']],
+  [/press.*(hombro|militar)/, 'shoulders', ['shoulders'], ['triceps', 'traps']],
+  [/press|flexiones|fondos/, 'chest', ['chest'], ['triceps', 'shoulders']],
+  [/biceps|curl/, 'arms', ['biceps'], ['forearms']],
+  [/triceps/, 'arms', ['triceps'], []],
+];
+const PER_SIDE = /bulgara|step-?up|una pierna|copenhagen|pallof|plancha lateral|zancada/;
+
+// El registro en el formato de fuerza de intervals.icu (series, reps, kilos y músculos en su página).
+// Los kilos van tal como se apuntan, para que el total levantado coincida con el volumen de la app.
+export function strengthOf(log) {
+  const exercises = [];
+  for (const e of log.ex) {
+    const sets = setsOf(e).filter(s => s.secs != null || s.reps != null);
+    if (!sets.length) continue;
+    const name = deacc(e.n.toLowerCase()), m = MUSC.find(x => x[0].test(name));
+    const time = sets.some(s => s.secs != null), kg = sets.some(s => s.kg > 0);
+    exercises.push({
+      name: e.n, external_id: e.k, measure: time ? 'time' : kg ? 'weight_reps' : 'reps',
+      ...(m ? { category: m[1], muscles: m[2], secondary: m[3] } : {}),
+      ...(PER_SIDE.test(name) ? { per_side: true } : {}),
+      sets: sets.map(s => ({ type: 'normal', ...(s.secs != null ? { seconds: Math.round(s.secs) } : { reps: Math.round(s.reps) }), ...(s.kg > 0 ? { kg: s.kg } : {}) })),
+    });
+  }
+  return exercises.length ? { exercises } : null;
+}
+// Guarda con el detalle de fuerza; si intervals.icu no acepta ese detalle (400/422), guarda igual lo demás
+async function withStrength(send, body, log) {
+  const strength = strengthOf(log);
+  if (!strength) return send(body);
+  try { return await send({ ...body, strength }); }
+  catch (e) { if (!/\b4(00|22)\b/.test(e.message)) throw e; return send(body); }
+}
+
 // Lee un registro de una actividad (null si no es nuestra)
 export function fromActivity(a) {
   const d = a && a.description;
@@ -115,16 +163,15 @@ export async function saveLog(c, log, activities) {
   const mine = same.find(a => a.source === 'MANUAL' && fromActivity(a));
   const watch = longest(same.filter(isWatchStrength)) || same.find(a => a.source !== 'MANUAL' && fromActivity(a));
   if (watch) {
-    const r = await c.updateActivity(watch.id, watchFields(watch, log));
+    const r = await withStrength(b => c.updateActivity(watch.id, b), watchFields(watch, log), log);
     if (mine) await c.deleteActivity(mine.id);
     return r;
   }
-  if (mine) return c.updateActivity(mine.id, { name: log.name, description: describe(log), icu_rpe: log.rpe,
-    moving_time: log.mins * 60, elapsed_time: log.mins * 60, icu_training_load: loadFor(log.rpe, log.mins) });
-  return c.createActivity({
-    ...fields, type: 'WeightTraining', start_date_local: `${log.date}T${log.time || '07:30'}:00`,
-    moving_time: log.mins * 60, elapsed_time: log.mins * 60, icu_training_load: loadFor(log.rpe, log.mins), external_id: EXT + log.date,
-  });
+  const fields = { name: log.name, description: describe(log), icu_rpe: log.rpe,
+    moving_time: log.mins * 60, elapsed_time: log.mins * 60, icu_training_load: loadFor(log.rpe, log.mins) };
+  if (mine) return withStrength(b => c.updateActivity(mine.id, b), fields, log);
+  return withStrength(b => c.createActivity(b), { ...fields, type: 'WeightTraining',
+    start_date_local: `${log.date}T${log.time || '07:30'}:00`, external_id: EXT + log.date }, log);
 }
 
 // Une los registros hechos en la app con la actividad del reloj del mismo día (si el reloj sincronizó después).
@@ -135,7 +182,7 @@ export async function mergeDuplicates(c, activities) {
     const w = longest(activities.filter(a => dayOf(a) === dayOf(m) && isWatchStrength(a)));
     if (!w) continue;
     const l = fromActivity(m);
-    await c.updateActivity(w.id, watchFields(w, { ...l, mins: Math.round((w.moving_time || 0) / 60) || l.mins }));
+    await withStrength(b => c.updateActivity(w.id, b), watchFields(w, { ...l, mins: Math.round((w.moving_time || 0) / 60) || l.mins }), l);
     await c.deleteActivity(m.id);
     n++;
   }
