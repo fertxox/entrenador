@@ -73,7 +73,7 @@ for (const l of logs) {
   }
   fuerza.push({ fecha: l.date, sesion: l.name, rpe: l.rpe, min: l.mins, reloj: a.source !== 'MANUAL',
     pulso_medio: a.average_heartrate ? Math.round(a.average_heartrate) : null, pulso_max: a.max_heartrate ?? null,
-    ejercicios: l.ex.map(e => ({ ejercicio: e.n, series_reps: e.sr, kg: e.kg, series: setsOf(e).map(fmtSet) })),
+    ejercicios: l.ex.map(e => ({ ejercicio: e.n, series_reps: e.sr, kg: e.kg, series: setsOf(e).map(fmtSet), repeticiones_de_sobra: e.rir ?? null })),
     pulso_por_serie: porSerie, notas: l.notes || null });
 }
 const prog = {};
@@ -95,5 +95,5 @@ console.log(JSON.stringify({
   progresion_fuerza: progresion,
   revisiones_anteriores: revs.list.map(x => ({ semana: x.r.week_start, estado: x.r.status, titulo: x.r.title })),
   biblioteca: Object.values(S).map(s => ({ id: s.id, type: s.type, kind: s.kind, nombre: s.name, min: s.mins, km: s.km, resumen: s.summary })),
-  nota: 'La fuerza está en fuerza_registrada (kilos y RPE): del 16 al 29/12/2026 apuntada en la app; desde el 30/12/2026, en Hevy (llega por intervals.icu; el RPE de la sesión puede faltar y «@8» es el RPE de una serie). Lo anterior al 16/12/2026 puede no aparecer: no lo des por saltado.',
+  nota: 'Desde el 16/12/2026 la fuerza se apunta en la app (fuerza_registrada, con kilos, RPE y las repeticiones que le sobraban en cada ejercicio; 4 = 4 o más). Lo anterior no aparece: no lo des por saltado.',
 }, null, 1));

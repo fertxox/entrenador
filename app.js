@@ -1,6 +1,7 @@
 import * as E from './engine.js';
 import * as RV from './review.js';
 import * as F from './fuerza.js';
+import * as G from './guia-fuerza.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -185,7 +186,7 @@ const logOf = d => (D.logs || []).find(l => l.date === d) || null;
 const curOf = d => { const st = E.dayState(d, D.events); return st.current || st.planned; };
 // Ejercicios del día: las variantes (suave, +1 serie) usan los de la sesión prevista o la más cercana
 function fzSession(d) {
-  const st = E.dayState(d, D.events), c = [st.current, st.planned];
+  const st = E.dayState(d, D.events), c = [st.current, st.planned, E.basePlanned(d)];
   for (let k = 1; k <= 3; k++) c.push(E.planned(E.addDays(d, -k)), E.planned(E.addDays(d, k)));
   return c.find(s => isStr(s) && F.exercisesFor(s).length) || null;
 }
@@ -202,17 +203,42 @@ const planOf = sr => { const m = String(sr || '').match(/(\d+)×(\d+)("?)/); ret
 const str = v => v == null ? '' : String(v).replace('.', ',');
 const num = s => { const n = parseFloat(String(s).replace(',', '.')); return Number.isFinite(n) ? n : null; };
 
+// Ejercicios del día con sus series, RPE y kilos propuestos según lo último y cómo estás hoy
+function fzPlan(d, sess) {
+  const cur = curOf(d), last = F.lastByExercise(D.logs || [], d), I = d === T ? todayInfo() : null;
+  const ctx = { date: d, level: I ? I.level : 'verde', pain: !!(I && I.pain) };
+  return G.adapt(F.exercisesFor(sess), isStr(cur) ? cur.kind : '').map(e => ({ ...e, last: last[e.k] || null, tgt: G.target(e, last[e.k], ctx) }));
+}
+const isLight = d => (curOf(d) || {}).kind === 'strength_light';
+const cleanHint = h => String(h || '').replace(/\([^)]*(kg|carga)[^)]*\)/gi, '').replace(/RPE\s*[\d.,]+(\s*-\s*[\d.,]+)?/gi, '').replace(/^[\s·,]+|[\s·,]+$/g, '').replace(/\s+·\s+(·\s+)*/g, ' · ').trim();
+const rpeTxt = (e, secs) => e.rpe == null ? '' : secs ? `RPE ${str(e.rpe)}: aguanta el tiempo sin perder la postura.` : `RPE ${str(e.rpe)}: acaba cada serie pudiendo hacer ${G.spare(e.rpe)} más.`;
+function guideHTML(k, kg) {
+  const g = G.guideOf(k); if (!g) return '';
+  const up = G.rampUp(k, kg);
+  return `<details class="gd"><summary>Técnica y sensaciones</summary>
+    <p><b>Para qué sirve.</b> ${esc(g.para)}</p><p><b>Colócate.</b> ${esc(g.pon)}</p>
+    ${up.length ? `<p><b>Antes de empezar.</b> Aproximación: ${up.map(x => `${esc(F.fmtKg(x[0]))} kg × ${x[1]}`).join(', ')}. No se apuntan.</p>` : ''}
+    <p><b>Cómo se hace</b></p><ol>${g.tec.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    <p><b>Debes sentir.</b> ${esc(g.nota)}</p><p><b>Evita.</b> ${esc(g.mal)}</p><p><b>Para o cambia si…</b> ${esc(g.ojo)}</p>
+    ${g.kg ? `<p><b>Qué peso apuntar.</b> ${esc(g.kg)}</p>` : ''}</details>`;
+}
+const rpeCard = () => `<details class="card gd"><summary>Qué es el RPE</summary>${G.RPE_HTML}</details>`;
+function prepCard(notes, light) {
+  const p = G.prepOf(notes, light); if (!p.warm && !p.plio) return '';
+  return `<details class="card gd"><summary>${p.plio ? 'Calentamiento y saltos' : 'Calentamiento'}</summary>${p.warm ? `<p>${esc(p.warm)}</p>` : ''}${p.plio ? `<p>${esc(p.plio)}</p>` : ''}${p.tips.map(x => `<p><b>${esc(x.n)}.</b> ${esc(x.t)}</p>`).join('')}</details>`;
+}
+
 function newWorkout(date, sess, log) {
   const last = F.lastByExercise(D.logs || [], date);
   const mk = (e, plan) => {
     const p = planOf(plan), prev = last[e.k] ? last[e.k].sets : [], had = log && log.ex.find(x => x.k === e.k);
     const sets = had ? F.setsOf(had).map(s => ({ kg: str(s.kg), reps: str(s.reps), secs: str(s.secs), done: true, ...(s.at ? { at: s.at } : {}) }))
-      : Array.from({ length: p.n || 3 }, () => ({ kg: '', reps: '', secs: '', done: false }));
-    return { k: e.k, n: e.n, hint: e.hint || '', plan: plan || '', kg: e.kg !== false && !p.secs, secs: !!p.secs, preps: p.reps, psecs: p.secs, prev, prevDate: last[e.k] ? last[e.k].date : null, sets };
+      : Array.from({ length: p.n || 3 }, () => ({ kg: e.tgt ? str(e.tgt.kg) : '', reps: str(p.reps), secs: str(p.secs), done: false }));
+    return { k: e.k, n: e.n, hint: e.hint || '', plan: plan || '', kg: (e.kg !== false || !!e.tgt) && !p.secs, rpe: e.rpe ?? null, tkg: e.tgt ? e.tgt.kg : null, why: e.tgt ? e.tgt.why : '', rir: had ? had.rir ?? null : null, secs: !!p.secs, preps: p.reps, psecs: p.secs, prev, prevDate: last[e.k] ? last[e.k].date : null, sets };
   };
-  const ex = F.exercisesFor(sess).map(e => mk(e, e.sr));
+  const ex = fzPlan(date, sess).map(e => mk(e, e.sr));
   if (log) for (const x of log.ex) if (!ex.some(e => e.k === x.k)) ex.push(mk({ k: x.k, n: x.n, kg: x.kg != null }, ''));
-  return { date, session: sess.id, name: sess.name, started: date === T && !log ? Date.now() : null, ex,
+  return { date, session: sess.id, name: isLight(date) && !log ? `${sess.name} (reducida)` : log ? log.name : sess.name, prep: sess.notes || '', light: isLight(date), started: date === T && !log ? Date.now() : null, ex,
     rpe: log ? log.rpe : null, notes: log ? log.notes : '', mins: log ? log.mins : '', editing: !!log, finishing: false, adding: false, restEnd: null, restTotal: 0 };
 }
 
@@ -235,13 +261,13 @@ function renderFz() {
     return;
   }
   if (!sess) { box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p>No hay sesión de fuerza en tu plan cerca de esta fecha.</p></div>`; return; }
-  const last = F.lastByExercise(D.logs || [], fzDay), cur = curOf(fzDay);
+  const cur = curOf(fzDay), light = isLight(fzDay);
   const lab = isStr(cur) ? (fzDay === T ? 'Toca hoy' : `Prevista ${whenTxt(fzDay)}`) : (fzDay === T ? 'Hoy no toca fuerza en tu plan; si entrenas igualmente:' : 'Sesión de fuerza más cercana:');
-  box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">${esc(lab)}</p><h3>${esc(sess.name)}</h3><p class="sum">${esc(sess.summary || '')}</p>
-    <ul class="wlist">${F.exercisesFor(sess).map(e => `<li><b>${esc(e.n)}</b><span>${esc([e.sr, e.hint].filter(Boolean).join(' · '))}${last[e.k] ? ` · última vez: ${esc(last[e.k].sets.map(F.fmtSet).join(', '))}` : ''}${F.HEVY_NAME[e.k] ? `<br>En Hevy: ${esc(F.HEVY_NAME[e.k])}` : ''}</span></li>`).join('')}</ul>
-    ${fzDay === T ? '<p class="tip">Empieza el entreno en <b>Hevy</b> y pon <b>Cardio</b> en el reloj a la vez (menos de 5 minutos entre uno y otro), y termina los dos juntos. Así se unen solos y aparecen aquí al actualizar.</p>' : ''}
-    <div class="btns"><button class="btn" type="button" data-a="start">Apuntarla aquí, sin Hevy</button></div>
-    <details><summary>Calentamiento y notas de la sesión</summary><p class="notes">${esc(sess.notes)}</p></details></div>`;
+  box.innerHTML = `${seg}<div class="card" style="margin-top:12px"><p class="kind">${esc(lab)}</p><h3>${esc(sess.name)}${light ? ' (reducida)' : ''}</h3>${light ? '<p class="sum">Una serie menos por ejercicio, un punto menos de RPE y sin saltos.</p>' : ''}
+    <ul class="wlist">${fzPlan(fzDay, sess).map(e => { const secs = /"/.test(e.sr), h = cleanHint(e.hint); return `<li><b>${esc(e.n)}</b><p class="tk">${esc(e.sr)}${e.tgt && e.tgt.kg != null ? ` · <em>${esc(F.fmtKg(e.tgt.kg))} kg</em>` : ''}</p><span>${esc([rpeTxt(e, secs), h && h[0].toUpperCase() + h.slice(1), e.tgt ? e.tgt.why : ''].filter(Boolean).join(' · ').replace(/\. · /g, '. '))}</span>${guideHTML(e.k, e.tgt && e.tgt.kg)}</li>`; }).join('')}</ul>
+    ${fzDay === T ? '<p class="tip">⌚ Pon <b>Cardio</b> en el reloj y pulsa «Empezar entreno». Marca ✓ al acabar cada serie: así se une con tu pulso y tus descansos.</p>' : ''}
+    <div class="btns"><button class="btn pri" type="button" data-a="start">${fzDay === T ? 'Empezar entreno' : 'Registrar entreno'}</button></div>
+</div>${prepCard(sess.notes, light)}${rpeCard()}`;
 }
 
 function workoutHTML(w) {
@@ -249,16 +275,18 @@ function workoutHTML(w) {
     const cls = e.kg ? '' : ' nokg';
     const sets = e.sets.map((s, j) => {
       const pv = e.prev[j] || e.prev[e.prev.length - 1];
-      const phKg = pv && pv.kg != null ? str(pv.kg) : '', phR = e.secs ? str(pv ? pv.secs : e.psecs) : str(pv && pv.reps != null ? pv.reps : e.preps);
+      const phKg = pv && pv.kg != null ? str(pv.kg) : '', phR = e.secs ? str(e.psecs ?? (pv ? pv.secs : null)) : str(e.preps ?? (pv ? pv.reps : null));
       return `<div class="st${cls}${s.done ? ' done' : ''}" data-i="${i}" data-j="${j}"><span class="n">${j + 1}</span><span class="pv">${e.prev[j] ? esc(F.fmtSet(e.prev[j])) : '—'}</span>
         ${e.kg ? `<input data-f="kg" inputmode="decimal" aria-label="Kilos serie ${j + 1}" placeholder="${esc(phKg)}" value="${esc(s.kg)}">` : ''}
         <input data-f="${e.secs ? 'secs' : 'reps'}" inputmode="numeric" aria-label="${e.secs ? 'Segundos' : 'Repeticiones'} serie ${j + 1}" placeholder="${esc(phR)}" value="${esc(e.secs ? s.secs : s.reps)}">
         <button type="button" class="ck" data-a="check" aria-label="Serie ${j + 1} hecha" aria-pressed="${s.done}">✓</button></div>`;
     }).join('');
-    return `<div class="wx"><h3>${esc(e.n)}</h3>${e.plan || e.hint ? `<p class="pl">Plan: ${esc([e.plan, e.hint].filter(Boolean).join(' · '))}</p>` : ''}
+    return `<div class="wx"><h3>${esc(e.n)}</h3>${e.plan ? `<p class="tk">${esc(e.plan)}${e.tkg != null ? ` · <em>${esc(F.fmtKg(e.tkg))} kg</em>` : ''}</p>` : ''}
+      ${e.rpe != null ? `<p class="pl">${esc(rpeTxt(e, e.secs))}</p>` : ''}${e.hint && cleanHint(e.hint) ? `<p class="pl">Nota: ${esc(cleanHint(e.hint))}</p>` : ''}${e.why ? `<p class="pl">${esc(e.why)}</p>` : ''}
       ${e.prevDate ? `<p class="hist">Última vez (${esc(shortDate(e.prevDate))}): ${esc(e.prev.map(F.fmtSet).join(', '))}</p>` : ''}
-      <div class="st h${cls}"><span>Serie</span><span>Anterior</span>${e.kg ? '<span>Kg</span>' : ''}<span>${e.secs ? 'Seg' : 'Reps'}</span><span></span></div>${sets}
-      <div class="btns" style="margin-top:8px"><button type="button" class="addset" data-a="addset" data-i="${i}">+ Añadir serie</button>${e.sets.length > 1 ? `<button type="button" class="link" data-a="delset" data-i="${i}">Quitar la última</button>` : ''}</div></div>`;
+      ${guideHTML(e.k, e.tkg)}<div class="st h${cls}"><span>Serie</span><span>Anterior</span>${e.kg ? '<span>Kg</span>' : ''}<span>${e.secs ? 'Seg' : 'Reps'}</span><span></span></div>${sets}
+      <div class="btns" style="margin-top:8px"><button type="button" class="addset" data-a="addset" data-i="${i}">+ Añadir serie</button>${e.sets.length > 1 ? `<button type="button" class="link" data-a="delset" data-i="${i}">Quitar la última</button>` : ''}</div>
+      ${e.secs ? '' : `<div class="rir"><p>En la última serie, ¿cuántas más podrías haber hecho?</p><div class="seg s5" role="group" aria-label="Repeticiones de sobra">${[0, 1, 2, 3, 4].map(n => `<button type="button" data-a="rir" data-i="${i}" data-n="${n}" aria-pressed="${e.rir === n}">${n === 4 ? '4+' : n}</button>`).join('')}</div></div>`}</div>`;
   }).join('');
   const done = w.ex.reduce((n, e) => n + e.sets.filter(s => s.done).length, 0), total = w.ex.reduce((n, e) => n + e.sets.length, 0);
   const add = w.adding ? `<div class="card"><label class="f">Nombre del ejercicio<input id="exname" autocomplete="off"></label><div class="btns"><button class="btn pri" type="button" data-a="addexok">Añadir</button><button class="btn" type="button" data-a="addexno">Cancelar</button></div></div>`
@@ -272,7 +300,7 @@ function workoutHTML(w) {
     <div class="msg" id="wmsg" role="status"></div></div>`;
   return `<div class="wbar"><div class="dur"><b id="wdur">${w.started ? clock((Date.now() - w.started) / 1000) : esc(whenTxt(w.date).replace(/^./, c => c.toUpperCase()))}</b><span>${w.started ? 'Duración' : (w.editing ? 'Editando' : 'Registrando')} · ${esc(w.name)}</span></div>
     <button class="btn go" type="button" data-a="finish">${w.editing ? 'Guardar' : 'Terminar'}</button></div>
-    ${rows}<div class="wfoot">${add}<button class="link" type="button" data-a="discard">${w.editing ? 'Cancelar la edición' : 'Descartar entreno'}</button></div>${sheet}`;
+    ${w.prep ? prepCard(w.prep, w.light) : ''}${rpeCard()}${rows}<div class="wfoot">${add}<button class="link" type="button" data-a="discard">${w.editing ? 'Cancelar la edición' : 'Descartar entreno'}</button></div>${sheet}`;
 }
 
 function startRest(w, secs) { w.restEnd = Date.now() + secs * 1000; w.restTotal = secs; }
@@ -322,10 +350,15 @@ $('fz').addEventListener('click', async e => {
     if (!s.done && !val) { r.querySelector(`input[data-f=${ex.secs ? 'secs' : 'reps'}]`).focus(); return; }
     s.done = !s.done; r.classList.toggle('done', s.done); b.setAttribute('aria-pressed', s.done);
     if (s.done && w.started) s.at = Math.round(Date.now() / 1000); else if (!s.done) delete s.at;
-    if (s.done) startRest(w, ex.kg ? 120 : 60);
+    if (s.done) startRest(w, !ex.kg ? 60 : ex.preps && ex.preps <= 6 ? 150 : 120);
     WK.set(w); tick(); return;
   }
-  if (a === 'addset') { const ex = w.ex[+b.dataset.i], l = ex.sets[ex.sets.length - 1]; ex.sets.push({ kg: l ? l.kg : '', reps: '', secs: '', done: false }); }
+  if (a === 'rir') {
+    const ex = w.ex[+b.dataset.i], n = +b.dataset.n; ex.rir = ex.rir === n ? null : n;
+    for (const x of b.parentNode.children) x.setAttribute('aria-pressed', ex.rir === +x.dataset.n);
+    WK.set(w); return;
+  }
+  if (a === 'addset') { const ex = w.ex[+b.dataset.i], l = ex.sets[ex.sets.length - 1]; ex.sets.push({ kg: l ? l.kg : '', reps: l ? l.reps : '', secs: l ? l.secs : '', done: false }); }
   else if (a === 'delset') w.ex[+b.dataset.i].sets.pop();
   else if (a === 'addex') w.adding = true;
   else if (a === 'addexno') w.adding = false;
@@ -354,7 +387,7 @@ async function saveWorkout(w, b) {
   if (!(mins > 0)) { msg.textContent = 'Indica los minutos.'; return; }
   const ex = w.ex.map(e => {
     const sets = e.sets.filter(s => s.done).map(s => ({ ...(e.secs ? { secs: num(s.secs) } : { kg: e.kg ? num(s.kg) : null, reps: num(s.reps) }), ...(s.at ? { at: s.at } : {}) }));
-    return { k: e.k, n: e.n, sets, ...F.summarize(sets) };
+    return { k: e.k, n: e.n, sets, ...F.summarize(sets), ...(e.rir != null ? { rir: e.rir } : {}) };
   }).filter(e => e.sets.length);
   if (!ex.length) { msg.textContent = 'No hay ninguna serie marcada con ✓.'; return; }
   b.disabled = true; msg.textContent = 'Guardando…';
@@ -605,7 +638,7 @@ $('hevy').addEventListener('change', async e => {
 
 // ---------------------------------------------------------------- conexión
 // ---------------------------------------------------------------- versión: si hay una nueva en el servidor, recarga una vez
-const APP_VERSION = '2026-12-30b';
+const APP_VERSION = '2026-12-30c';
 $('ver').textContent = 'Versión ' + APP_VERSION;
 async function checkUpdate() {
   try {

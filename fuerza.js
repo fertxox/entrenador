@@ -38,15 +38,6 @@ export const hevyKey = name => {
   const n = deacc(String(name).toLowerCase()).trim(), m = FROM_HEVY.find(x => x[0].test(n));
   return m ? m[1] : exKey(name) || n;
 };
-// Cómo se llama en su Hevy cada ejercicio del plan (los que ya ha usado)
-export const HEVY_NAME = {
-  'sentadilla': 'Sentadilla (Barra)', 'hip-thrust': 'Empuje de Caderas (Barra)', 'gemelo-de-pie': 'Elevación de Gemelos de Pie (Máquina Smith)',
-  'copenhagen-plank': 'Cophenague (Bueno)', 'press-banca': 'Press de Banca (Barra)', 'remo': 'Remo Sentado (Máquina)',
-  'sentadilla-bulgara': 'Sentadilla Búlgara (Mancuerna)', 'soleo': 'Elevación de Gemelos Sentado', 'plancha-lateral': 'Plancha Lateral',
-  'jalon': 'Jalón al Pecho (Cable)', 'dominadas-asistidas-o-jalon': 'Jalón al Pecho (Cable)', 'peso-muerto-rumano-a-una': 'Peso Muerto Rumano a Una Pierna (Mancuerna)',
-  'gemelo-a-una': 'Elevación de Gemelos a Una Pierna (Mancuerna)', 'press-de-hombro': 'Press de Hombros Sentado (Máquina)',
-};
-
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const NOKG = /plancha|plank|copenhagen|pallof|pogo|salto|comba|dominada|n[oó]rdico/i;
 const SXR = /(\d+)\s*[×x]\s*(\d+)\s*("|'')?/;
@@ -151,7 +142,7 @@ export function strengthOf(log) {
       name: e.n, external_id: e.k, measure: time ? 'time' : kg ? 'weight_reps' : 'reps',
       ...(m ? { category: m[1], muscles: m[2], secondary: m[3] } : {}),
       ...(PER_SIDE.test(name) ? { per_side: true } : {}),
-      sets: sets.map(s => ({ type: 'normal', ...(s.secs != null ? { seconds: Math.round(s.secs) } : { reps: Math.round(s.reps) }), ...(s.kg > 0 ? { kg: s.kg } : {}) })),
+      sets: sets.map((s, i) => ({ type: 'normal', ...(e.rir != null && e.rir < 4 && i === sets.length - 1 ? { rpe: 10 - e.rir } : {}), ...(s.secs != null ? { seconds: Math.round(s.secs) } : { reps: Math.round(s.reps) }), ...(s.kg > 0 ? { kg: s.kg } : {}) })),
     });
   }
   return exercises.length ? { exercises } : null;
@@ -206,9 +197,9 @@ export const logsFrom = acts => {
 // Lo último registrado de cada ejercicio antes de una fecha: { clave: { date, sr, kg } }
 export function lastByExercise(logs, before) {
   const out = {};
-  for (const l of logs) if (l.date < before) for (const e of l.ex) if (!out[e.k] && setsOf(e).length) out[e.k] = { date: l.date, sr: e.sr, kg: e.kg, sets: setsOf(e) };
+  for (const l of logs) if (l.date < before) for (const e of l.ex) if (!out[e.k] && setsOf(e).length) out[e.k] = { date: l.date, sr: e.sr, kg: e.kg, sets: setsOf(e), rir: e.rir ?? null, rpe: l.rpe ?? null };
   const j = out.jalon, d = 'dominadas-asistidas-o-jalon';
-  if (j && (!out[d] || out[d].date < j.date)) out[d] = j;
+  if (j && (!out[d] || out[d].kg == null || out[d].date < j.date)) out[d] = j;
   return out;
 }
 
